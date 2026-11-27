@@ -53,6 +53,7 @@
     "infra:down": "docker compose -f docker-compose.local.yml down",
     "infra:wait": "node scripts/wait-for-port.mjs 127.0.0.1 9000 MinIO && node scripts/wait-for-port.mjs 127.0.0.1 3310 ClamAV",
     "minio": "node scripts/start-minio.mjs",
+    "minio:docker": "docker compose -f ../docker-compose.yml up -d minio",
     "e2e:pdf": "node scripts/e2e-pdf-workflow.mjs",
     "db:ensure": "node scripts/ensure-database.mjs",
     "ports:check": "node scripts/port-audit.mjs",

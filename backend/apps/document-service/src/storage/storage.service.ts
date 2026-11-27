@@ -42,9 +42,9 @@ export class StorageService implements OnModuleInit {
 
     credentials: {
 
-      accessKeyId: process.env.MINIO_ACCESS_KEY || 'dealplus_admin',
+      accessKeyId: process.env.MINIO_ACCESS_KEY || 'dealplus',
 
-      secretAccessKey: process.env.MINIO_SECRET_KEY || 'LocalMinio@2026',
+      secretAccessKey: process.env.MINIO_SECRET_KEY || 'change_me_minio',
 
     },
 

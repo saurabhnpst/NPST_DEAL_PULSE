@@ -562,6 +562,7 @@ const evalStep = (s) => (['Accepted', 'Changes Requested', 'Rejected'].includes(
 
 function PrePoTab({ opp, canEdit, say }) {
   const { user } = useAuth();
+  const owners = ownerOptions(user); // Sales / P&L people from the user directory
   const { state } = useStore();
   const { reloadWorkflow } = useBusinessData();
   const save = async (fn, msg) => { try { const r = await fn(); await reloadWorkflow(); say(msg); return r; } catch (e) { say(e?.message || 'Save failed'); return null; } };
@@ -957,6 +958,7 @@ function HistoryTab({ opp, canEdit, act }) {
 // ---------------- Right column ----------------
 function SidePanels({ opp, canEdit, patch }) {
   const { user } = useAuth();
+  const owners = ownerOptions(user); // Sales / P&L people from the user directory
   const { state } = useStore();
   const [task, setTask] = useState(null);
   const [person, setPerson] = useState(null);

@@ -7,7 +7,7 @@ DATA="$ROOT/.local/minio-data"
 RELEASE="${MINIO_RELEASE:-RELEASE.2024-11-07T00-52-20Z}"
 mkdir -p "$(dirname "$BIN")" "$DATA"
 if [[ ! -x "$BIN" ]]; then
-  curl -fsSL "https://github.com/minio/minio/releases/download/${RELEASE}/minio.linux-amd64" -o "$BIN"
+  curl -fsSL "https://github.com/minio/minio/releases/download/${RELEASE}/minio.linux-amd64.${RELEASE}" -o "$BIN"
   chmod +x "$BIN"
 fi
 export MINIO_ROOT_USER="${MINIO_ACCESS_KEY:-dealplus_admin}"
