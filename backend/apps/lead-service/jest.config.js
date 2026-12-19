@@ -2,7 +2,7 @@
 module.exports = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: 'src',
-  setupFiles: ['<rootDir>/testing/jest-setup.ts'],
+  setupFiles: ['<rootDir>/../../../test/internal-auth-secret.setup.js', '<rootDir>/testing/jest-setup.ts'],
   testRegex: '.*\\.spec\\.ts$',
   transform: {
     '^.+\\.(t|j)s$': [

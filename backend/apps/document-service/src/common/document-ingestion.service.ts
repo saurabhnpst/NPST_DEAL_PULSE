@@ -38,15 +38,16 @@ export class DocumentIngestionService {
     return process.env.CLAMAV_ENABLED === 'false' ? 'SKIPPED' : 'CLEAN';
   }
 
+  /** Format checks → virus scan → content readability (e.g. a PDF must open). */
   async validateAndScan(file: Express.Multer.File): Promise<ValidatedUploadFile> {
     const validated = await this.fileValidation.validate(file);
-    if (process.env.CLAMAV_ENABLED === 'false') {
-      return validated;
+    if (process.env.CLAMAV_ENABLED !== 'false') {
+      const scanResult = await this.clamav.scan(validated.buffer);
+      if (scanResult !== 'CLEAN') {
+        throw new BadRequestException('File rejected: malware detected');
+      }
     }
-    const scanResult = await this.clamav.scan(validated.buffer);
-    if (scanResult !== 'CLEAN') {
-      throw new BadRequestException('File rejected: malware detected');
-    }
+    await this.fileValidation.assertReadable(validated);
     return validated;
   }
 

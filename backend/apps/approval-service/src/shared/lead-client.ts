@@ -1,5 +1,6 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { Decision } from '../decisions/decision.types';
+import { serviceAuthHeaders } from '../../../../libs/common/src/auth/internal-identity';
 
 /** Lead Service endpoint for each approval outcome. */
 const LEAD_ACTION: Record<Decision['outcome'], string> = {
@@ -27,7 +28,7 @@ export class LeadClient {
     try {
       res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(changedBy ? { 'x-changed-by': changedBy } : {}) },
+        headers: { 'Content-Type': 'application/json', ...(changedBy ? { 'x-changed-by': changedBy } : {}), ...serviceAuthHeaders('approval-service', 'POST', url, changedBy) },
         body: JSON.stringify(body),
       });
     } catch (err) {

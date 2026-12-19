@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
-  title: DealPlus Approval Service API
+  title: DealPulse Approval Service API
   version: mock-baseline-v1
   x-scope: Scope 1
   description: |
-    **DealPlus Approval Service** — local mock-only NestJS service (Scope 1). Standalone on port **3006** with global base path **`/api/v1`**.
+    **DealPulse Approval Service** — local mock-only NestJS service (Scope 1). Standalone on port **3006** with global base path **`/api/v1`**.
 
     Most routes in the organisation API catalogue remain **proposed**; the approval and decision endpoints documented here are the **locally implemented mock baseline**.
 

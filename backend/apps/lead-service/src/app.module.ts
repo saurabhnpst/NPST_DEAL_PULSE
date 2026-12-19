@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { buildMysqlSslFromEnv, findBackendRoot } from '../../../libs/service-config/src';
-import { DealplusAuthModule } from '../../../libs/common/src/auth/dealplus-auth.module';
+import { DealPulseAuthModule } from '../../../libs/common/src/auth/dealpulse-auth.module';
 import commandModuleConfig from '../../../libs/common/src/config/command-module.config';
 import { serviceEnvFile } from '../../../libs/common/src/config/service-env';
 import { HealthController } from './health.controller';
@@ -17,7 +17,7 @@ import { QualificationsModule } from './qualifications/qualifications.module';
       envFilePath: serviceEnvFile('lead-service'),
       load: [commandModuleConfig],
     }),
-    DealplusAuthModule.register(),
+    DealPulseAuthModule.register(),
 
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
@@ -25,7 +25,7 @@ import { QualificationsModule } from './qualifications/qualifications.module';
       useFactory: (config: ConfigService) => ({
         type: 'mysql' as const,
         host: config.getOrThrow<string>('DB_HOST'),
-        port: Number(config.get('DB_PORT', 16659)),
+        port: Number(config.get('DB_PORT', 3306)),
         username: config.getOrThrow<string>('DB_USER'),
         password: config.getOrThrow<string>('DB_PASSWORD'),
         database: config.getOrThrow<string>('DB_NAME'),

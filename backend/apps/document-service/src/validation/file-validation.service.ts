@@ -5,7 +5,10 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { fromBuffer } from 'file-type';
 
-const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
+import { resolveMaxUploadBytes } from '../config/upload-limits';
+
+import { assertReadablePdf } from './pdf-integrity';
+
 const DEFAULT_EXTENSIONS = [
   'pdf',
   'doc',
@@ -49,13 +52,23 @@ export interface ValidatedUploadFile {
 export class FileValidationService {
   constructor(private readonly config: ConfigService) {}
 
+  /**
+   * Deep content check, run only after the virus scan so a parser never opens an
+   * unscanned file: a PDF must actually open (not corrupted / truncated / fake).
+   */
+  async assertReadable(validated: ValidatedUploadFile): Promise<void> {
+    if (validated.extension === 'pdf' || validated.mimeType === 'application/pdf') {
+      await assertReadablePdf(validated.buffer);
+    }
+  }
+
   async validate(file: Express.Multer.File): Promise<ValidatedUploadFile> {
     if (!file) {
       throw new BadRequestException('File is required');
     }
 
-    const maxBytes = Number(
-      this.config.get<string>('DOCUMENT_MAX_UPLOAD_BYTES', String(DEFAULT_MAX_BYTES)),
+    const maxBytes = resolveMaxUploadBytes(
+      this.config.get<string>('DOCUMENT_MAX_UPLOAD_BYTES'),
     );
     if (!file.buffer || file.buffer.length === 0) {
       throw new BadRequestException('Empty files are not allowed');

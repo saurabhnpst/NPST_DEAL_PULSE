@@ -4,9 +4,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { readFileSync } from 'fs';
-
-import { resolve } from 'path';
+import { buildMysqlSslFromEnv, findBackendRoot } from '../../../libs/service-config/src';
 
 import { AttachmentsModule } from './attachments/attachments.module';
 import { DocumentsModule } from './documents/documents.module';
@@ -14,7 +12,7 @@ import { HealthController } from './health.controller';
 import { StorageModule } from './storage/storage.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { VersionsModule } from './versions/versions.module';
-import { DealplusAuthModule } from '../../../libs/common/src/auth/dealplus-auth.module';
+import { DealPulseAuthModule } from '../../../libs/common/src/auth/dealpulse-auth.module';
 import commandModuleConfig from '../../../libs/common/src/config/command-module.config';
 import { serviceEnvFile } from '../../../libs/common/src/config/service-env';
 
@@ -38,7 +36,7 @@ import { serviceEnvFile } from '../../../libs/common/src/config/service-env';
       load: [commandModuleConfig],
 
     }),
-    DealplusAuthModule.register(),
+    DealPulseAuthModule.register(),
 
     TypeOrmModule.forRootAsync({
 
@@ -52,7 +50,7 @@ import { serviceEnvFile } from '../../../libs/common/src/config/service-env';
 
         host: config.getOrThrow<string>('DB_HOST'),
 
-        port: Number(config.get<string>('DB_PORT', '16659')),
+        port: Number(config.get<string>('DB_PORT', '3306')),
 
         username: config.getOrThrow<string>('DB_USER'),
 
@@ -64,16 +62,7 @@ import { serviceEnvFile } from '../../../libs/common/src/config/service-env';
 
         synchronize: false,
 
-        ssl: (() => {
-          const sslCa = config.get<string>('DB_SSL_CA');
-          if (!sslCa) {
-            return undefined;
-          }
-          return {
-            ca: readFileSync(resolve(process.cwd(), sslCa)),
-            rejectUnauthorized: true,
-          };
-        })(),
+        ssl: buildMysqlSslFromEnv(findBackendRoot(process.cwd()), process.env),
 
         retryAttempts: 5,
 

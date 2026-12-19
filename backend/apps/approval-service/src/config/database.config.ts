@@ -1,6 +1,5 @@
-import { existsSync, readFileSync } from 'fs';
-import { resolve } from 'path';
 import { DataSourceOptions } from 'typeorm';
+import { buildMysqlSslFromEnv, findBackendRoot } from '../../../../libs/service-config/src';
 import { loadEnvFiles } from './load-env';
 import { APPROVAL_ENTITIES } from '../database/entities';
 
@@ -17,15 +16,8 @@ export function readApprovalDbEnv() {
   };
 }
 
-function readSsl(): { ca?: string; rejectUnauthorized: boolean } | undefined {
-  const mode = (process.env.DB_SSL_MODE || '').toUpperCase();
-  if (!mode || mode === 'DISABLED') return undefined;
-  const caFile = process.env.DB_SSL_CA;
-  const caPath = caFile
-    ? [resolve(process.cwd(), caFile), resolve(process.cwd(), '..', caFile)].find(existsSync)
-    : undefined;
-  if (caPath) return { ca: readFileSync(caPath, 'utf8'), rejectUnauthorized: true };
-  return { rejectUnauthorized: false };
+function readSsl(): ReturnType<typeof buildMysqlSslFromEnv> {
+  return buildMysqlSslFromEnv(findBackendRoot(process.cwd()), process.env);
 }
 
 export function buildDataSourceOptions(migrationsDir: string): DataSourceOptions {

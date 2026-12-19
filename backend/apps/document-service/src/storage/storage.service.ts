@@ -32,7 +32,7 @@ import {
 
 export class StorageService implements OnModuleInit {
 
-  private readonly bucket = process.env.MINIO_BUCKET || 'dealplus-documents';
+  private readonly bucket = process.env.MINIO_BUCKET || 'dealpulse-documents';
 
   private readonly s3 = new S3Client({
 
@@ -42,7 +42,7 @@ export class StorageService implements OnModuleInit {
 
     credentials: {
 
-      accessKeyId: process.env.MINIO_ACCESS_KEY || 'dealplus',
+      accessKeyId: process.env.MINIO_ACCESS_KEY || 'dealpulse',
 
       secretAccessKey: process.env.MINIO_SECRET_KEY || 'change_me_minio',
 

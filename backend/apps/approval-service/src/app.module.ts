@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { DealplusAuthModule } from '../../../libs/common/src/auth/dealplus-auth.module';
+import { DealPulseAuthModule } from '../../../libs/common/src/auth/dealpulse-auth.module';
 import commandModuleConfig from '../../../libs/common/src/config/command-module.config';
 import { serviceEnvFile } from '../../../libs/common/src/config/service-env';
 import { buildDataSourceOptions } from './config/database.config';
@@ -34,7 +34,7 @@ import { LeadClient } from './shared/lead-client';
     }),
     TypeOrmModule.forRoot(buildDataSourceOptions(__dirname)),
     TypeOrmModule.forFeature(APPROVAL_ENTITIES),
-    DealplusAuthModule.register(),
+    DealPulseAuthModule.register(),
   ],
   controllers: [HealthController, ApprovalsController, DecisionsController],
   providers: [

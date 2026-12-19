@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  MethodNotAllowedException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -14,7 +15,6 @@ import { Response } from 'express';
 import {
   ApiOperation,
   ApiParam,
-  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -54,19 +54,10 @@ export class DocumentsController {
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Delete a document and all of its versions' })
-  @ApiQuery({
-    name: 'force',
-    required: false,
-    description: 'Set true to delete when multiple entity attachments exist',
-  })
-  @ApiResponse({ status: 200, description: 'Document deleted successfully' })
-  @ApiResponse({ status: 404, description: 'Document not found' })
-  deleteDocument(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Query('force') force?: string,
-  ) {
-    return this.documentsService.deleteDocument(id, force === 'true');
+  @ApiOperation({ summary: 'Disabled: files are never permanently deleted, only unlinked' })
+  @ApiResponse({ status: 405, description: 'Files cannot be deleted; end the link instead' })
+  deleteDocument(): never {
+    throw new MethodNotAllowedException('Files cannot be deleted; unlink the file from the record instead');
   }
 
   @Get(':id/download')

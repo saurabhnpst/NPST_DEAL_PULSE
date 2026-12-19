@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -18,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import { LeadQualification } from '../entities/lead-qualification.entity';
 import { ChangedBy } from '../common/decorators/changed-by.decorator';
+import { LeadOwnerGuard } from '../leads/lead-owner.guard';
 import { CreateQualificationDto } from './dto/create-qualification.dto';
 import { UpdateQualificationDto } from './dto/update-qualification.dto';
 import { QualificationsService } from './qualifications.service';
@@ -29,6 +31,7 @@ export class QualificationsController {
   constructor(private readonly qualificationsService: QualificationsService) {}
 
   @Post()
+  @UseGuards(LeadOwnerGuard)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create qualification for a lead (one-to-one)' })
   @ApiParam({ name: 'leadId', format: 'uuid' })
@@ -53,6 +56,7 @@ export class QualificationsController {
   }
 
   @Patch()
+  @UseGuards(LeadOwnerGuard)
   @ApiOperation({ summary: 'Update lead qualification' })
   @ApiParam({ name: 'leadId', format: 'uuid' })
   @ApiResponse({ status: 200, type: LeadQualification })

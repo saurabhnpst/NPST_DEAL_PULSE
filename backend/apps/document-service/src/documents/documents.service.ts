@@ -1,5 +1,4 @@
 import {
-  ConflictException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -70,7 +69,8 @@ export class DocumentsService {
       .where('attachment.entityType = :entityType', {
         entityType: query.entityType,
       })
-      .andWhere('attachment.entityId = :entityId', { entityId: query.entityId });
+      .andWhere('attachment.entityId = :entityId', { entityId: query.entityId })
+      .andWhere('attachment.endedAt IS NULL');
 
     if (query.relationshipType) {
       qb.andWhere('attachment.relationshipType = :relationshipType', {
@@ -156,50 +156,6 @@ export class DocumentsService {
 
     const stream = await this.toNodeReadable(storageResponse.Body);
     return { originalName, mimeType, size, stream };
-  }
-
-  async deleteDocument(id: string, force = false) {
-    const document = await this.documentRepository.findOne({ where: { id } });
-    if (!document) {
-      throw new NotFoundException('Document not found');
-    }
-
-    const attachmentCount = await this.attachmentRepository.count({
-      where: { documentId: id },
-    });
-    if (attachmentCount > 1 && !force) {
-      throw new ConflictException(
-        'Document is attached to multiple entities. Reattach or pass force=true to delete.',
-      );
-    }
-
-    const versions = await this.versionRepository.find({ where: { documentId: id } });
-    const storageKeys = new Set([
-      ...versions.map((version) => version.storageKey),
-      document.storageKey,
-    ]);
-
-    await this.documentRepository.remove(document);
-
-    const cleanupErrors: string[] = [];
-    for (const key of storageKeys) {
-      try {
-        await this.storageService.deleteFile(key);
-      } catch {
-        cleanupErrors.push(key);
-      }
-    }
-
-    if (cleanupErrors.length > 0) {
-      throw new InternalServerErrorException(
-        'Document metadata deleted but some storage objects could not be removed',
-      );
-    }
-
-    return {
-      message: 'Document deleted successfully',
-      id,
-    };
   }
 
   private async toNodeReadable(
