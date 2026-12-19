@@ -18,6 +18,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import { ComplianceConfiguration } from '../entities/compliance-configuration.entity';
 import { ConfigurationsService } from './configurations.service';
 import { CreateConfigurationDto } from './dto/create-configuration.dto';
@@ -33,6 +34,7 @@ export class ConfigurationsController {
   constructor(private readonly configurationsService: ConfigurationsService) {}
 
   @Post()
+  @AllowRoles('admin')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create a compliance configuration',
@@ -66,6 +68,7 @@ export class ConfigurationsController {
   }
 
   @Patch(':id')
+  @AllowRoles('admin')
   @ApiOperation({ summary: 'Update configuration fields' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: ComplianceConfiguration })
@@ -77,6 +80,7 @@ export class ConfigurationsController {
   }
 
   @Patch(':id/activate')
+  @AllowRoles('admin')
   @ApiOperation({ summary: 'Activate configuration' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: ComplianceConfiguration })
@@ -87,6 +91,7 @@ export class ConfigurationsController {
   }
 
   @Patch(':id/deactivate')
+  @AllowRoles('admin')
   @ApiOperation({ summary: 'Deactivate configuration' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: ComplianceConfiguration })
@@ -97,6 +102,7 @@ export class ConfigurationsController {
   }
 
   @Put(':id/frameworks')
+  @AllowRoles('admin')
   @ApiOperation({
     summary: 'Replace framework associations',
     description: 'Links only active frameworks. Fails if linked requirements would be orphaned.',
@@ -112,6 +118,7 @@ export class ConfigurationsController {
   }
 
   @Put(':id/requirements')
+  @AllowRoles('admin')
   @ApiOperation({
     summary: 'Replace requirement associations',
     description:

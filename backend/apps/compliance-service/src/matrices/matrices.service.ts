@@ -156,15 +156,15 @@ export class MatricesService {
     }
   }
 
+  /**
+   * Rows still awaiting an answer. Partially / Non-compliant are declared positions, not open work,
+   * so they do not block sign-off (PRD: unresolved gaps do not block; compliance is advisory).
+   */
   async countIncompleteForAssessment(assessmentId: string): Promise<number> {
     return this.lineRepo.count({
       where: {
         assessment: { id: assessmentId },
-        complianceStatus: In([
-          MatrixComplianceStatus.PENDING,
-          MatrixComplianceStatus.PARTIALLY_COMPLIANT,
-          MatrixComplianceStatus.NON_COMPLIANT,
-        ]),
+        complianceStatus: In([MatrixComplianceStatus.PENDING]),
       },
     });
   }
@@ -181,7 +181,7 @@ export class MatricesService {
     const incomplete = await this.countIncompleteForAssessment(assessmentId);
     if (incomplete > 0) {
       throw new BadRequestException(
-        `Matrix must have no pending, partial, or non-compliant rows before sign-off (${incomplete} outstanding)`,
+        `Every row needs an answer before sign-off (${incomplete} still awaiting response)`,
       );
     }
   }

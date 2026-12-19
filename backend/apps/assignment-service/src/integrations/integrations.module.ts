@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { HttpUsersClient, MockUsersClient, UsersClient } from './users.client';
+import { loadTechLeadConfig, UsersWithPlaceholders } from './placeholder-tech-leads';
 import {
   HttpNotificationClient,
   MockNotificationClient,
@@ -30,7 +31,7 @@ const url = (name: string) => process.env[name]?.trim() || undefined;
       provide: UsersClient,
       useFactory: () => {
         const base = url('AUTH_SERVICE_URL');
-        return base ? new HttpUsersClient(base) : new MockUsersClient();
+        return new UsersWithPlaceholders(base ? new HttpUsersClient(base) : new MockUsersClient(), loadTechLeadConfig().placeholders);
       },
     },
     {

@@ -1,3 +1,4 @@
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import {
   Body,
   Controller,
@@ -28,6 +29,7 @@ export class MatricesController {
   constructor(private readonly matricesService: MatricesService) {}
 
   @Post('initialize')
+  @AllowRoles('presales')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Initialize matrix entries',
@@ -68,6 +70,7 @@ export class MatricesController {
   }
 
   @Patch(':entryId')
+  @AllowRoles('presales')
   @ApiOperation({
     summary: 'Update matrix entry result',
     description:
@@ -87,6 +90,7 @@ export class MatricesController {
 
   /** Add a custom row to the matrix. */
   @Post()
+  @AllowRoles('presales')
   @HttpCode(HttpStatus.CREATED)
   add(
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
@@ -97,6 +101,7 @@ export class MatricesController {
 
   /** Remove a row (only before sign-off / completion). */
   @Delete(':entryId')
+  @AllowRoles('presales')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,

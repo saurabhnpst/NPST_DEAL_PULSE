@@ -40,6 +40,7 @@ export const SUBJECT = {
   HANDOFF: 'HANDOFF',
   REQUIREMENT: 'REQUIREMENT',
   PRODUCT_TECH_LEAD: 'PRODUCT_TECH_LEAD',
+  PRODUCT_MODULE: 'PRODUCT_MODULE',
 } as const;
 export type Subject = (typeof SUBJECT)[keyof typeof SUBJECT];
 

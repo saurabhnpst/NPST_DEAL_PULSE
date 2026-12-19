@@ -1,3 +1,4 @@
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import {
   Body,
   Controller,
@@ -27,6 +28,7 @@ export class SignoffsController {
   constructor(private readonly signoffsService: SignoffsService) {}
 
   @Post()
+  @AllowRoles('presales')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create final compliance sign-off',

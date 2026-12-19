@@ -24,8 +24,8 @@ export class CreateHandoffDto extends ActorDto {
   @DateField() dueDate?: string | null;
   /** Inputs still missing, e.g. ["Signed NDA"]. */
   @TextListField(50, 255) pendingInputs?: string[] | null;
-  /** Suggested Pre-Sales owner (can be decided on accept). */
-  @RefIdField('Suggested Pre-Sales / Solutions owner') assigneeUserId?: number | null;
+  /** The Pre-Sales person, chosen by Sales (required). */
+  @RefIdField('Pre-Sales person') assigneeUserId?: number | null;
 }
 
 /** PATCH /handoffs/:id: update details (e.g. link the opportunity once it is created). */
@@ -37,10 +37,10 @@ export class UpdateHandoffDto extends ActorDto {
   @TextListField(50, 255) pendingInputs?: string[] | null;
 }
 
-/** POST /handoffs/:id/accept: Pre-Sales Manager accepts and names the Solutions owner. */
+/** POST /handoffs/:id/accept: Pre-Sales accepts; the person stays the one Sales named. */
 export class AcceptHandoffDto extends ActorDto {
-  /** Required unless the handoff already has an assignee. */
-  @RefIdField('Pre-Sales / Solutions owner') assigneeUserId?: number | null;
+  /** Optional; when sent it must be the person Sales named. */
+  @RefIdField('Pre-Sales person') assigneeUserId?: number | null;
   /** OPP-YYYY-NNNNN, e.g. the opportunity created by accepting the synopsis. */
   @TextField(32) opportunityId?: string | null;
 }

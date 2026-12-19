@@ -1,3 +1,4 @@
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { ok } from '../common/api-response';
@@ -39,6 +40,7 @@ export class AssignmentsController {
   }
 
   @Post('opportunity/:opportunityId/requirements')
+  @AllowRoles('presales')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Receive RFP requirements and create proposals (used by the RFP Service)' })
   async addRequirements(
@@ -49,9 +51,22 @@ export class AssignmentsController {
     return ok(await this.service.addRequirements(opportunityId, dto.requirements, pickActor(actor, dto.changedByUserId)));
   }
 
-  @Post('opportunity/:opportunityId/auto-assign')
+  @Post('opportunity/:opportunityId/sync-rfp-requirements')
+  @AllowRoles('presales')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Fetch RFP requirements if none yet, re-check the review queue, propose default Tech Leads' })
+  @ApiOperation({ summary: 'Pull confirmed RFP requirements and merge into intake (idempotent; preserves assignments)' })
+  async syncRfpRequirements(
+    @Param('opportunityId') opportunityId: string,
+    @Body() dto: ActorDto,
+    @ActorId() actor?: number,
+  ) {
+    return ok(await this.service.syncFromRfp(opportunityId, pickActor(actor, dto.changedByUserId)));
+  }
+
+  @Post('opportunity/:opportunityId/auto-assign')
+  @AllowRoles('presales')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Sync from RFP, re-check the review queue, propose default Tech Leads' })
   async autoAssign(
     @Param('opportunityId') opportunityId: string,
     @Body() dto: ActorDto,
@@ -61,6 +76,7 @@ export class AssignmentsController {
   }
 
   @Post('opportunity/:opportunityId')
+  @AllowRoles('presales')
   @ApiOperation({ summary: 'Propose a Tech Lead by hand for a product' })
   async proposeManually(
     @Param('opportunityId') opportunityId: string,

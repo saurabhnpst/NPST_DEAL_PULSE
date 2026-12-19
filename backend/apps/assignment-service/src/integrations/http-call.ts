@@ -1,4 +1,5 @@
 import { BadGatewayException, ServiceUnavailableException } from '@nestjs/common';
+import { serviceAuthHeaders } from '../../../../libs/common/src/auth/internal-identity';
 
 /** How long to wait for another service before giving up. */
 const TIMEOUT_MS = Number(process.env.SERVICE_CALL_TIMEOUT_MS) || 5000;
@@ -11,7 +12,7 @@ type CallOptions = {
 };
 
 /**
- * Calls another DealPlus service and returns its `data`.
+ * Calls another DealPulse service and returns its `data`.
  * - 404 → null (the record doesn't exist)
  * - other error status → 502 BAD_GATEWAY with the other service's message
  * - service down / timeout → 503 SERVICE_UNAVAILABLE
@@ -27,9 +28,12 @@ export async function callService<T>(
   if (options.body !== undefined) headers['content-type'] = 'application/json';
   if (options.actorUserId != null) headers['x-user-id'] = String(options.actorUserId);
 
+  const url = `${baseUrl.replace(/\/$/, '')}${path}`;
+  Object.assign(headers, serviceAuthHeaders('assignment-service', options.method ?? 'GET', url, options.actorUserId));
+
   let res: Response;
   try {
-    res = await fetch(`${baseUrl.replace(/\/$/, '')}${path}`, {
+    res = await fetch(url, {
       method: options.method ?? 'GET',
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

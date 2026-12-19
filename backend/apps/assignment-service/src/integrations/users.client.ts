@@ -1,4 +1,5 @@
 import { callService } from './http-call';
+import { AUTH_ROLE_PRESALES_SOLUTION, expandAuthRolesForAssignment } from '../common/dealpulse-role-map';
 
 /**
  * Users / roles from the Auth Service.
@@ -14,6 +15,8 @@ export const ROLES = {
   SOLUTION_MANAGER: 'SOLUTION_MANAGER',
   PRESALES: 'PRESALES',
   TECH_LEAD: 'TECH_LEAD',
+  /** Maintains master data such as the product catalogue (Auth Service role `admin`). */
+  ADMIN: 'ADMIN',
 } as const;
 
 export type ServiceUser = {
@@ -31,26 +34,32 @@ export abstract class UsersClient {
 }
 
 /**
- * Demo users. Ids 1–4 match the Opportunity Service frontend mapping (TEAM index + 1).
- * 7–9 are demo Tech Leads; 9 is inactive, to try the "inactive Tech Lead → review" path.
+ * Demo users when Auth Service user lookup is not wired.
+ * Ids 1–3 align with auth-service `AUTH_LOCAL_USERS` (sales, pl_head, presales).
+ * 4+ are additional demo Sales / Pre-Sales personas; 7–9 are demo Tech Leads.
  */
 export const MOCK_USERS: ServiceUser[] = [
-  { id: '1', name: 'Pushkar B.', active: true, roles: [ROLES.SALES_HEAD, ROLES.PL_HEAD] },
-  { id: '2', name: 'Priya S.', active: true, roles: [ROLES.SALES] },
-  { id: '3', name: 'Arjun K.', active: true, roles: [ROLES.SALES] },
+  { id: '1', name: 'Sales User', active: true, roles: [ROLES.SALES] },
+  { id: '2', name: 'P&L Head User', active: true, roles: [ROLES.PL_HEAD] },
+  /** Matches auth-service local `solution@…` (userId 3, role presales). */
+  { id: '3', name: 'Pre-Sales User', active: true, roles: [AUTH_ROLE_PRESALES_SOLUTION] },
   { id: '4', name: 'Meera D.', active: true, roles: [ROLES.SALES] },
-  { id: '5', name: 'Vikram N.', active: true, roles: [ROLES.SOLUTION_MANAGER, ROLES.PRESALES] },
-  { id: '6', name: 'Sneha G.', active: true, roles: [ROLES.PRESALES, ROLES.TECH_LEAD] },
+  { id: '5', name: 'Vikram N.', active: true, roles: [AUTH_ROLE_PRESALES_SOLUTION] },
+  { id: '6', name: 'Sneha G.', active: true, roles: [AUTH_ROLE_PRESALES_SOLUTION, ROLES.TECH_LEAD] },
   { id: '7', name: 'Demo Tech Lead (UPI)', active: true, roles: [ROLES.TECH_LEAD] },
   { id: '8', name: 'Demo Tech Lead (BBPS)', active: true, roles: [ROLES.TECH_LEAD] },
   { id: '9', name: 'Demo Tech Lead (inactive)', active: false, roles: [ROLES.TECH_LEAD] },
+  /** Same id as the Auth Service local `admin` user. */
+  { id: '99', name: 'Demo Admin', active: true, roles: [ROLES.ADMIN] },
 ];
 
 export class MockUsersClient extends UsersClient {
   readonly mode = 'mock' as const;
 
   async getUser(userId: string | number): Promise<ServiceUser | null> {
-    return MOCK_USERS.find((u) => u.id === String(userId)) ?? null;
+    const raw = MOCK_USERS.find((u) => u.id === String(userId)) ?? null;
+    if (!raw) return null;
+    return { ...raw, roles: expandAuthRolesForAssignment(raw.roles) };
   }
 }
 
@@ -76,7 +85,7 @@ export class HttpUsersClient extends UsersClient {
       id: String(u.id),
       name: u.name ?? u.fullName ?? `User ${u.id}`,
       active: (u.active ?? u.isActive) !== false,
-      roles: u.roles ?? [],
+      roles: expandAuthRolesForAssignment(u.roles ?? []),
     };
   }
 }

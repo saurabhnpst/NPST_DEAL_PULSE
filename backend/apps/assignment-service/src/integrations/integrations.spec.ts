@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { HttpUsersClient, MockUsersClient } from './users.client';
 import { HttpNotificationClient, MockNotificationClient } from './notification.client';
-import { HttpRfpClient, MockRfpClient } from './rfp.client';
+import { HttpRfpClient, MockRfpClient, toAssignmentRequirementInput } from './rfp.client';
 import { HttpOpportunityClient, MockOpportunityClient } from './opportunity.client';
 
 /** Fake fetch response with the standard { success, data } envelope. */
@@ -25,7 +25,17 @@ describe('integration clients', () => {
   describe('mocks (used while the real services are not built)', () => {
     it('users: demo users, unknown id → null, inactive user available for testing', async () => {
       const users = new MockUsersClient();
-      expect(await users.getUser(5)).toMatchObject({ name: 'Vikram N.', roles: ['SOLUTION_MANAGER', 'PRESALES'] });
+      const vikram = await users.getUser(5);
+      expect(vikram).toMatchObject({ name: 'Vikram N.' });
+      expect(vikram?.roles).toEqual(expect.arrayContaining(['PRESALES', 'SOLUTION_MANAGER']));
+      const solutionLogin = await users.getUser(3);
+      expect(solutionLogin?.roles).toEqual(expect.arrayContaining(['PRESALES', 'SOLUTION_MANAGER']));
+      const sales = await users.getUser(1);
+      expect(sales?.roles).toEqual(expect.arrayContaining(['SALES']));
+      expect(sales?.roles).not.toContain('SOLUTION_MANAGER');
+      const plHead = await users.getUser(2);
+      expect(plHead?.roles).toEqual(expect.arrayContaining(['PL_HEAD']));
+      expect(plHead?.roles).not.toContain('SALES');
       expect(await users.getUser(9)).toMatchObject({ active: false });
       expect(await users.getUser(999)).toBeNull();
     });
@@ -87,6 +97,40 @@ describe('integration clients', () => {
     it('rfp: returns [] when the opportunity has no requirements', async () => {
       fetchMock.mockResolvedValue(reply(404));
       expect(await new HttpRfpClient('http://rfp:3004').getConfirmedRequirements('OPP-2026-00001')).toEqual([]);
+    });
+
+    it('rfp: maps rich confirmed payloads to assignment intake rows', async () => {
+      fetchMock.mockResolvedValue(
+        reply(200, [
+          {
+            id: 'req-uuid',
+            rfpId: 'rfp-uuid',
+            clauseRef: '4.1',
+            title: 'UPI switch',
+            evidence: 'detail text',
+            productTsp: 'UPI',
+            extractionMethod: 'LLM',
+            textStatus: 'VERIFIED',
+            decision: { action: 'ACCEPTED', productId: '8', moduleId: '101', moduleName: 'Mod A', decidedAt: '2026-01-01T00:00:00.000Z' },
+          },
+        ]),
+      );
+      const rows = await new HttpRfpClient('http://rfp:3004').getConfirmedRequirements('OPP-2026-00001');
+      expect(rows[0]).toMatchObject({
+        requirementRef: '4.1',
+        title: 'UPI switch',
+        productTsp: 'UPI',
+        rfpRequirementId: 'req-uuid',
+        decisionAction: 'ACCEPTED',
+        catalogueProductId: '8',
+        catalogueModuleId: '101',
+      });
+      expect(toAssignmentRequirementInput({ title: 't', productTsp: null })).toMatchObject({
+        requirementRef: null,
+        title: 't',
+        productTsp: null,
+        rfpRequirementId: null,
+      });
     });
 
     it('opportunity: sets the Pre-Sales owner via PATCH /contributors with the x-user-id header', async () => {

@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { PresalesHandoff } from '../entities';
 import { HANDOFF_STATUS, HandoffStatus, SUBJECT } from '../common/statuses';
+import { assignmentRoleSatisfied } from '../common/dealpulse-role-map';
 import { LookupService } from '../common/lookup.service';
 import { ROLES } from '../integrations/users.client';
 import { NotificationClient } from '../integrations/notification.client';
@@ -65,8 +66,9 @@ export class HandoffsService {
   // ================= Actions =================
 
   async create(dto: CreateHandoffDto, actorUserId?: number) {
+    if (dto.assigneeUserId == null) throw new BadRequestException('Choose the Pre-Sales person for this request');
     const requester = actorUserId != null ? await this.lookup.activeUser(actorUserId, 'Requester') : null;
-    const assignee = dto.assigneeUserId != null ? await this.presalesUser(dto.assigneeUserId) : null;
+    const assignee = await this.presalesUser(dto.assigneeUserId);
     const opportunityId = dto.opportunityId ? (await this.lookup.opportunity(dto.opportunityId)).publicId : null;
 
     const handoff = await this.dataSource.transaction(async (manager) => {
@@ -82,8 +84,8 @@ export class HandoffsService {
           status: REQUESTED,
           requestedByUserId: requester?.id ?? null,
           requestedByName: requester?.name ?? null,
-          assigneeUserId: assignee?.id ?? null,
-          assigneeName: assignee?.name ?? null,
+          assigneeUserId: assignee.id,
+          assigneeName: assignee.name,
         }),
       );
       await this.history.record(manager, {
@@ -98,10 +100,8 @@ export class HandoffsService {
       return h;
     });
 
-    if (assignee) {
-      await this.notify(assignee.id, assignee.name, `New Pre-Sales request: ${handoff.title}`,
-        `${requester?.name ?? 'Sales'} asked for Pre-Sales support${handoff.dueDate ? ` by ${handoff.dueDate}` : ''}.`, handoff);
-    }
+    await this.notify(assignee.id, assignee.name, `New Pre-Sales request: ${handoff.title}`,
+      `${requester?.name ?? 'Sales'} asked for Pre-Sales support${handoff.dueDate ? ` by ${handoff.dueDate}` : ''}.`, handoff);
     return handoff;
   }
 
@@ -132,13 +132,17 @@ export class HandoffsService {
     return warnings.length ? { ...saved, warnings } : saved;
   }
 
-  /** Pre-Sales Manager accepts and names the Solutions owner. */
+  /** Pre-Sales accepts; the person is the one Sales named and cannot be changed here. */
   async accept(id: string, dto: { assigneeUserId?: number | null; opportunityId?: string | null }, actorUserId?: number) {
     const solutionManager = await this.lookup.requireRole(actorUserId, ROLES.SOLUTION_MANAGER, 'accept Pre-Sales handoffs');
     const current = await this.get(id);
-    const assigneeId = dto.assigneeUserId ?? current.assigneeUserId;
-    if (!assigneeId) throw new BadRequestException('assigneeUserId (the Solutions owner) is required to accept');
-    const assignee = await this.presalesUser(assigneeId);
+    if (!current.assigneeUserId) {
+      throw new BadRequestException('Sales has not named the Pre-Sales person; return the request to Sales');
+    }
+    if (dto.assigneeUserId != null && String(dto.assigneeUserId) !== String(current.assigneeUserId)) {
+      throw new ForbiddenException('Only Sales can change the Pre-Sales person on a request');
+    }
+    const assignee = await this.presalesUser(current.assigneeUserId);
     const opportunityId = dto.opportunityId
       ? (await this.lookup.opportunity(dto.opportunityId)).publicId
       : current.opportunityId;
@@ -175,8 +179,10 @@ export class HandoffsService {
     return h;
   }
 
-  /** Sales answers the questions and sends it again. */
-  resubmit(id: string, note: string | null | undefined, actorUserId?: number) {
+  /** Sales or the original requester answers the questions and sends it again. */
+  async resubmit(id: string, note: string | null | undefined, actorUserId?: number) {
+    const current = await this.get(id);
+    await this.assertCanResubmitHandoff(current, actorUserId);
     return this.transition(id, {
       from: [RETURNED], to: REQUESTED, action: 'RESUBMITTED', actorUserId, comment: note,
       event: ASSIGNMENT_EVENTS.HANDOFF_REQUESTED,
@@ -242,6 +248,22 @@ export class HandoffsService {
     });
   }
 
+  /** Only Sales (or Sales Head) or the handoff requester may resubmit from RETURNED. */
+  private async assertCanResubmitHandoff(handoff: PresalesHandoff, actorUserId?: number) {
+    if (actorUserId == null) {
+      throw new BadRequestException('The x-user-id header is required to resubmit Pre-Sales handoffs');
+    }
+    const user = await this.lookup.activeUser(actorUserId);
+    const isSales =
+      assignmentRoleSatisfied(user.roles, ROLES.SALES) ||
+      assignmentRoleSatisfied(user.roles, ROLES.SALES_HEAD);
+    const isRequester =
+      handoff.requestedByUserId != null && String(handoff.requestedByUserId) === String(user.id);
+    if (!isSales && !isRequester) {
+      throw new ForbiddenException(`${user.name} cannot resubmit Pre-Sales handoffs`);
+    }
+  }
+
   /** The Solutions owner must be an active Pre-Sales user. */
   private async presalesUser(userId: number | string) {
     const user = await this.lookup.activeUser(userId, 'Pre-Sales owner');
@@ -251,11 +273,18 @@ export class HandoffsService {
     return user;
   }
 
-  /** Makes the Solutions owner the opportunity's Pre-Sales owner and adds them to its People. */
+  /**
+   * Adds the person to the opportunity's People and, on an RFP deal, makes them its Pre-Sales owner.
+   * A non-RFP deal stays with Sales: a Pre-Sales owner there would hand its early stages to Pre-Sales.
+   */
   private async syncOpportunity(h: PresalesHandoff, actorUserId?: number | string): Promise<string[]> {
     if (!h.opportunityId || !h.assigneeUserId) return [];
     try {
-      await this.opportunities.setPresalesOwner(h.opportunityId, { userId: h.assigneeUserId, name: h.assigneeName }, actorUserId);
+      const deal = await this.opportunities.getOpportunity(h.opportunityId);
+      const rfpDeal = !!deal && (!!deal.presalesUserId || (deal.tender || 'Non RFP') !== 'Non RFP');
+      if (rfpDeal) {
+        await this.opportunities.setPresalesOwner(h.opportunityId, { userId: h.assigneeUserId, name: h.assigneeName }, actorUserId);
+      }
       await this.opportunities.addDealTeamMember(h.opportunityId, { n: h.assigneeName ?? `User ${h.assigneeUserId}`, r: 'Pre-Sales' }, actorUserId);
       return [];
     } catch (err) {

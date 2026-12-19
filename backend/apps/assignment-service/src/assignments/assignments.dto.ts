@@ -32,6 +32,21 @@ export class RequirementInputDto {
   @TextField(128) productTsp?: string | null;
   /** Use instead of productTsp when the requirement maps to several products (goes to review). */
   @TextListField(10, 128) products?: string[] | null;
+
+  @ApiPropertyOptional({ description: 'rfp-service requirement uuid (idempotent pull/push)' })
+  @IsOptional() @TextField(36) rfpRequirementId?: string | null;
+
+  @ApiPropertyOptional() @IsOptional() @TextField(36) rfpId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @TextField(64) clauseRef?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) pageNumber?: number | null;
+  @ApiPropertyOptional() @IsOptional() @LongTextField() evidence?: string | null;
+  @ApiPropertyOptional() @IsOptional() @TextField(16) extractionMethod?: string | null;
+  @ApiPropertyOptional() @IsOptional() @TextField(16) textStatus?: string | null;
+  @ApiPropertyOptional() @IsOptional() @TextField(16) decisionAction?: string | null;
+  @ApiPropertyOptional() @IsOptional() @TextField(40) decisionAt?: string | null;
+  @ApiPropertyOptional() @IsOptional() @TextField(32) catalogueProductId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @TextField(32) catalogueModuleId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @TextField(128) catalogueModuleName?: string | null;
 }
 
 /** POST /assignments/opportunity/:opportunityId/requirements */

@@ -50,7 +50,7 @@ export class EvidenceFieldsDto {
 
   @ApiPropertyOptional({
     description: 'Optional reference metadata (portal path, version, checksum ref, etc.)',
-    example: { portal: 'dealplus', version: '3' },
+    example: { portal: 'dealpulse', version: '3' },
   })
   @IsOptional()
   @IsObject()
