@@ -90,16 +90,15 @@ describeE2e('RFP ↔ Document Service workflow (live E2E)', () => {
         TypeOrmModule.forRoot({
           type: 'mysql',
           host: process.env.DB_HOST,
-          port: Number(process.env.DB_PORT ?? 16659),
+          port: Number(process.env.DB_PORT ?? 3306),
           username: process.env.DB_USER,
           password: process.env.DB_PASSWORD,
           database: process.env.DB_NAME,
           entities: [Rfp, RfpDocumentAssociation],
           synchronize: false,
-          ssl: {
-            ca: readCa(resolve(process.cwd(), process.env.DB_SSL_CA ?? './ca.pem')),
-            rejectUnauthorized: true,
-          },
+          ssl: process.env.DB_SSL_CA
+            ? { ca: readCa(resolve(process.cwd(), process.env.DB_SSL_CA)), rejectUnauthorized: true }
+            : undefined,
         }),
         TypeOrmModule.forFeature([Rfp, RfpDocumentAssociation]),
       ],

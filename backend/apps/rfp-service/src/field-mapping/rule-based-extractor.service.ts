@@ -4,6 +4,12 @@ import {
   PageTextInput,
   RawExtractedCandidate,
 } from './extraction-provider.interface';
+import {
+  buildExcerpt,
+  extractRecognizedPortal,
+  isPortalPatternFalsePositive,
+} from './rule-field-guards';
+import { SUPPLEMENTAL_FIELD_PATTERNS } from './supplemental-field-patterns';
 
 @Injectable()
 export class RuleBasedExtractorService implements FieldExtractionProvider {
@@ -16,32 +22,55 @@ export class RuleBasedExtractorService implements FieldExtractionProvider {
     const results: RawExtractedCandidate[] = [];
 
     for (const field of fieldPatterns) {
+      const patterns = [
+        ...(SUPPLEMENTAL_FIELD_PATTERNS[field.fieldKey] ?? []),
+        ...field.patterns,
+      ];
       let best: RawExtractedCandidate | null = null;
+
+      if (field.fieldKey === 'portal') {
+        for (const page of pages) {
+          if (!page.text?.trim()) continue;
+          const hit = extractRecognizedPortal(page.text);
+          if (!hit) continue;
+          const candidate = this.wrapCandidate(field.fieldKey, hit.value, page.pageNumber, hit.excerpt);
+          if (!best || candidate.confidence > best.confidence) best = candidate;
+        }
+        if (best) results.push(best);
+        continue;
+      }
 
       for (const page of pages) {
         if (!page.text?.trim()) {
           continue;
         }
-        for (const pattern of field.patterns) {
+        for (const pattern of patterns) {
           try {
             const regex = new RegExp(pattern, 'i');
             const match = regex.exec(page.text);
             if (!match?.[0]) {
               continue;
             }
-            const value = (match[1] ?? match[0]).replace(/\s+/g, ' ').trim();
-            if (value.length < 2) {
+            const index = match.index ?? 0;
+            const raw = (match[1] ?? match[0]).replace(/\s+/g, ' ').trim();
+            if (raw.length < 2) {
               continue;
             }
-            const confidence = this.scoreMatch(value, pattern);
-            const excerpt = this.buildExcerpt(page.text, match.index ?? 0);
-            const candidate: RawExtractedCandidate = {
-              fieldKey: field.fieldKey,
+            if (
+              field.fieldKey === 'portal' &&
+              isPortalPatternFalsePositive(page.text, index, raw)
+            ) {
+              continue;
+            }
+            const value = raw;
+            const excerpt = buildExcerpt(page.text, index);
+            const candidate = this.wrapCandidate(
+              field.fieldKey,
               value,
-              pageNumber: page.pageNumber,
-              sourceExcerpt: excerpt,
-              confidence,
-            };
+              page.pageNumber,
+              excerpt,
+              this.scoreMatch(value, pattern, field.fieldKey),
+            );
             if (!best || candidate.confidence > best.confidence) {
               best = candidate;
             }
@@ -59,7 +88,24 @@ export class RuleBasedExtractorService implements FieldExtractionProvider {
     return results;
   }
 
-  private scoreMatch(value: string, pattern: string): number {
+  private wrapCandidate(
+    fieldKey: string,
+    value: string,
+    pageNumber: number,
+    sourceExcerpt: string,
+    confidence = 0.75,
+  ): RawExtractedCandidate {
+    return {
+      fieldKey,
+      value,
+      pageNumber,
+      sourceExcerpt,
+      confidence,
+      metadata: { provider: this.providerId },
+    };
+  }
+
+  private scoreMatch(value: string, pattern: string, fieldKey: string): number {
     let score = 0.55;
     if (value.length >= 8) {
       score += 0.1;
@@ -70,12 +116,9 @@ export class RuleBasedExtractorService implements FieldExtractionProvider {
     if (pattern.includes('(?<')) {
       score += 0.1;
     }
+    if ((SUPPLEMENTAL_FIELD_PATTERNS[fieldKey] ?? []).includes(pattern)) {
+      score += 0.08;
+    }
     return Math.min(score, 0.95);
-  }
-
-  private buildExcerpt(text: string, startIndex: number): string {
-    const start = Math.max(0, startIndex - 80);
-    const end = Math.min(text.length, startIndex + 220);
-    return text.slice(start, end).replace(/\s+/g, ' ').trim();
   }
 }

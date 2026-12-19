@@ -23,7 +23,8 @@ export default registerAs(
   'pdfProcessing',
   (): PdfProcessingConfig => ({
     maxFileSizeBytes: Number(
-      process.env.PDF_PROCESSING_MAX_FILE_SIZE ?? 52_428_800,
+      // 100 MB: matches Document Service DOCUMENT_MAX_UPLOAD_BYTES (ClamAV limit)
+      process.env.PDF_PROCESSING_MAX_FILE_SIZE ?? 104_857_600,
     ),
     maxPages: Number(process.env.PDF_PROCESSING_MAX_PAGES ?? 500),
     minTextChars: Number(process.env.PDF_PROCESSING_MIN_TEXT_CHARS ?? 32),

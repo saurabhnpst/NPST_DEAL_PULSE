@@ -1,3 +1,4 @@
+import { SalesManagerGuard } from '../../../../libs/common/src/auth/sales-manager.guard';
 import {
   Controller,
   Get,
@@ -8,6 +9,7 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiAcceptedResponse,
@@ -31,6 +33,7 @@ export class RfpPdfProcessingController {
   constructor(private readonly pdfProcessingService: PdfProcessingService) {}
 
   @Post('processing')
+  @UseGuards(SalesManagerGuard)
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Start PDF text extraction and OCR processing' })
   @ApiParam({ name: 'rfpId', format: 'uuid' })
@@ -47,6 +50,7 @@ export class RfpPdfProcessingController {
   }
 
   @Post('processing/reprocess')
+  @UseGuards(SalesManagerGuard)
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Reprocess PDF with a new processing attempt' })
   @ApiParam({ name: 'rfpId', format: 'uuid' })

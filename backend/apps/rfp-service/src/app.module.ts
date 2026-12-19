@@ -7,7 +7,7 @@ import documentServiceConfig from './config/document-service.config';
 import informationExtractionConfig from './config/information-extraction.config';
 import pdfProcessingConfig from './config/pdf-processing.config';
 import redisConfig, { RedisConfig } from './config/redis.config';
-import { DealplusAuthModule } from '../../../libs/common/src/auth/dealplus-auth.module';
+import { DealPulseAuthModule } from '../../../libs/common/src/auth/dealpulse-auth.module';
 import commandModuleConfig from '../../../libs/common/src/config/command-module.config';
 import { serviceEnvFile } from '../../../libs/common/src/config/service-env';
 import { HealthController } from './health.controller';
@@ -26,7 +26,7 @@ import { RfpsModule } from './rfps/rfps.module';
         commandModuleConfig,
       ],
     }),
-    DealplusAuthModule.register(),
+    DealPulseAuthModule.register(),
     BullModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -48,7 +48,7 @@ import { RfpsModule } from './rfps/rfps.module';
       useFactory: (config: ConfigService) => ({
         type: 'mysql',
         host: config.getOrThrow('DB_HOST'),
-        port: Number(config.get('DB_PORT', 16659)),
+        port: Number(config.get('DB_PORT', 3306)),
         username: config.getOrThrow('DB_USER'),
         password: config.getOrThrow('DB_PASSWORD'),
         database: config.getOrThrow('DB_NAME'),

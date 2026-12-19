@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
 } from 'class-validator';
 import { RFP_STATUSES } from '../common/constants/rfp-status.constants';
@@ -133,6 +134,11 @@ export class CreateRfpDto {
   @IsOptional()
   @IsIn(['Draft', 'Submitted'])
   synopsisStatus?: string;
+
+  @ApiPropertyOptional({ example: '3', description: 'Pre-Sales person chosen by Sales; required to submit the synopsis' })
+  @IsOptional()
+  @Matches(/^[1-9]\d{0,18}$/, { message: 'presalesOwnerId must be a user id' })
+  presalesOwnerId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
