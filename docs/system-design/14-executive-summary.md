@@ -24,7 +24,7 @@
 | **Implemented (backend)** | Lead, Document, RFP, Opportunity, Assignment, Compliance APIs + migrations |
 | **Partial** | API Gateway (proxy only); Approval (in-memory); auth guards (optional); Lead cross-service hooks |
 | **Mock / placeholder** | Frontend business data (`Store` + seed); Assignment upstream clients; Approval actors/tokens; in-repo auth/delivery/notification/reporting |
-| **Missing** | UI wired to business APIs; RabbitMQ usage; Pre/Post-PO backend; IAM DealPlus permission catalog |
+| **Missing** | UI wired to business APIs; RabbitMQ usage; Pre/Post-PO backend; IAM DealPulse permission catalog |
 | **Not verified** | Full stack boot, blob download, PDF OCR on a given host, production deploy |
 
 ---

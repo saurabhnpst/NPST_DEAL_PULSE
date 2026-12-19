@@ -1,6 +1,6 @@
 # opportunity-service
 
-NestJS service for DealPlus opportunities: the record, stages, products, revenue, commercials, PO receipt and history.
+NestJS service for DealPulse opportunities: the record, stages, products, revenue, commercials, PO receipt and history.
 
 - **API contract** (for the gateway, frontend and other services): [API.md](./API.md)
 - **Architecture** (+ plain-language project overview): [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
@@ -27,8 +27,7 @@ If `nest` / `jest` aren't found, run `npm install` in `backend/` on your own mac
 |---|---|
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` | MySQL connection |
 | `DB_NAME` / `OPPORTUNITY_DB_NAME` | Database (default `opportunity_db`) |
-| `DB_SSL_MODE` | `REQUIRED` for Aiven (TLS) |
-| `DB_SSL_CA`, `DB_SSL_REJECT_UNAUTHORIZED` | Path to the Aiven `ca.pem` and `true` for full certificate checks |
+| `DB_SSL_MODE` | `DISABLED` for local MySQL |
 | `OPPORTUNITY_DB_MIGRATE` | `true` = run pending migrations on startup |
 | `AUTH_SERVICE_URL`, `DOCUMENT_SERVICE_URL` | Optional: verify user / document ids with those services |
 | `OPPORTUNITY_STRICT_EXT_REFS` | `true` = reject the request when that check fails (default: warning only) |

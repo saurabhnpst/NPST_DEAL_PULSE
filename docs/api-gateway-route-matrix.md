@@ -7,6 +7,7 @@
 | `/api/v1/leads` | Lead | 3002 |
 | `/api/v1/opportunities` | Opportunity | 3003 |
 | `/api/v1/rfps` | RFP | 3004 |
+| `/api/v1/rfp` | RFP | 3004 | *(e.g. `GET /api/v1/rfp/opportunities/:opp/requirements`)* |
 | `/api/v1/documents` | Document | 3005 |
 | `/api/v1/uploads` | Document | 3005 |
 | `/api/v1/entity-documents` | Document | 3005 |

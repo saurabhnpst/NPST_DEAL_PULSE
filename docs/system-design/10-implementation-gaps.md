@@ -26,7 +26,7 @@ Analysis reflects merged `main` (Opportunity, Assignment, Compliance, Approval S
 | RabbitMQ | **MISSING** in code | Compose only |
 | libs/messaging | **MISSING** | Empty |
 | libs/security JWT | **MISSING** | Empty |
-| IAM DealPlus permissions | **MISSING** | External IAM team |
+| IAM DealPulse permissions | **MISSING** | External IAM team |
 | Dockerized Nest apps | **MISSING** | Infra compose only |
 | E2E product workflow | **NOT VERIFIED** | Per-service tests exist |
 

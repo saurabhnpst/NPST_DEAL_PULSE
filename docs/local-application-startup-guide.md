@@ -1,6 +1,6 @@
 # Local Application Startup Guide
 
-Runs the whole DealPulse stack on one machine (Windows, macOS or Linux). **No Docker and no Redis needed.**
+Runs the whole DealPulse stack on one machine (Windows, macOS or Linux). Docker is not needed.
 
 | Part | Port | Notes |
 |------|------|-------|
@@ -9,8 +9,11 @@ Runs the whole DealPulse stack on one machine (Windows, macOS or Linux). **No Do
 | auth-service | 3001 | local sign-in, sessions in memory |
 | lead / opportunity / rfp / document / approval / assignment / compliance | 3002–3008 | NestJS services |
 | MinIO | 9000 (console 9001) | document files; downloaded once into `backend/.local/` |
+| MySQL 8.4 | 3306 | on this machine; one database per service |
+| Redis (Memurai on Windows) | 6379 | RFP text and field extraction queues |
+| ClamAV | 3310 | virus scan on upload; `CLAMAV_ENABLED=false` skips it |
 
-Databases: one MySQL database per service (shared Aiven instance), configured in `backend/apps/<service>/.env`.
+Databases: one local MySQL database per service, configured in `backend/apps/<service>/.env`.
 
 ## First-time setup
 
@@ -23,21 +26,49 @@ Env files (copy the `.env.example` next to each when missing):
 
 - `backend/apps/<service>/.env` — `DB_*` for each service
 - `backend/apps/auth-service/.env` — `AUTH_LOCAL_USERS` (see below)
-- `backend/apps/document-service/.env` — `MINIO_*`, `CLAMAV_ENABLED=false` for local dev (uploads skip the virus scan; stored `scanStatus = SKIPPED`)
+- `backend/apps/document-service/.env` — `MINIO_*`, `CLAMAV_*` (`CLAMAV_ENABLED=false` skips the virus scan; stored `scanStatus = SKIPPED`)
 - `frontend/.env` — `VITE_API_BASE_URL=http://localhost:3010/api/v1`, `VITE_AUTH_BASE_URL=http://localhost:3010`
 
-Run pending migrations (additive; safe to repeat), then seed the standard compliance lines once:
+## Database setup (local MySQL 8.4)
 
-```bash
-cd backend
-npm run migration:lead:run
-npm run opp:migrate
-npm run migration:run:rfp
-npm run migration:run:approval
-npm run migration:run                 # document-service
-npx typeorm-ts-node-commonjs -d apps/compliance-service/src/database/data-source.ts migration:run
-npm run seed:compliance               # needs the backend running (uses the gateway)
-```
+1. Install **MySQL Community Server 8.4** as a service on port 3306, with a root password.
+   On Windows: `winget install --id Oracle.MySQL --version 8.4.9`, then MySQL Configurator.
+2. Choose a password for the app user `dealpulse`. Put the same one in `MYSQL_PASSWORD` (root `.env`) and in
+   `DB_PASSWORD` in all seven service `.env` files. Services refuse to start with the placeholder `change_me`.
+3. From the repository root, create the user first, then the seven databases:
+
+   ```bash
+   mysql -u root -p -e "CREATE USER 'dealpulse'@'%' IDENTIFIED BY '<your password>'"
+   mysql -u root -p < docker/mysql/init-databases.sql
+   ```
+
+   The SQL file only creates the user when it does not exist, so your password stays. In PowerShell, run the second
+   line as `cmd /c "mysql -u root -p < docker\mysql\init-databases.sql"`.
+4. Check the settings, then create the tables. Both are safe to repeat:
+
+   ```bash
+   cd backend
+   node scripts/database-env-check.mjs   # must print "failures": 0
+   npm run migration:lead:run
+   npm run migration:run:rfp
+   npm run opp:migrate
+   npm run migration:run:approval
+   npm run asg:migrate
+   npm run migration:run                 # document-service
+   npm run migration:compliance:run
+   ```
+
+5. With the backend running, load the starter data once (both are safe to repeat and sign in as the local administrator):
+
+   ```bash
+   npm run seed:compliance   # five standard compliance lines: a starter template, not approved regulatory content
+   npm run seed:tech-leads   # default Tech Lead per product, from apps/assignment-service/config/tech-leads.json
+   ```
+
+   To replace a placeholder Tech Lead, put the person's user id next to the product in that file and run the second command again.
+
+Keep every `*_DB_MIGRATE=false`: migrations are run by hand, never at startup. Use a computer set to India time,
+because MySQL and the services store times in the machine's own time zone.
 
 ## Start
 

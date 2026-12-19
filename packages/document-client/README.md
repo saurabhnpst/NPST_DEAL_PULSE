@@ -1,6 +1,6 @@
-# @dealplus/document-client
+# @dealpulse/document-client
 
-TypeScript SDK for the DealPlus **Document Service**. Other CRM services use this package to upload, download, version, and attach documents **without** direct MinIO or MySQL access.
+TypeScript SDK for the DealPulse **Document Service**. Other CRM services use this package to upload, download, version, and attach documents **without** direct MinIO or MySQL access.
 
 ## Installation
 
@@ -12,13 +12,13 @@ TypeScript SDK for the DealPlus **Document Service**. Other CRM services use thi
 ```bash
 cp .npmrc.example .npmrc
 # Set NODE_AUTH_TOKEN in your environment, then:
-npm config set @dealplus:registry https://npm.pkg.github.com
+npm config set @dealpulse:registry https://npm.pkg.github.com
 ```
 
 3. Install:
 
 ```bash
-npm install @dealplus/document-client
+npm install @dealpulse/document-client
 ```
 
 ### Monorepo (local path)
@@ -30,7 +30,7 @@ npm install ../packages/document-client
 ## Configuration
 
 ```typescript
-import { DocumentClient } from '@dealplus/document-client';
+import { DocumentClient } from '@dealpulse/document-client';
 
 const client = new DocumentClient({
   baseUrl: process.env.DOCUMENT_SERVICE_URL ?? 'http://localhost:3005/api/v1',
@@ -108,7 +108,7 @@ const next = await client.uploadVersion(documentId, {
 ```typescript
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { DocumentClientModule, DocumentClientService } from '@dealplus/document-client/nest';
+import { DocumentClientModule, DocumentClientService } from '@dealpulse/document-client/nest';
 
 @Module({
   imports: [
@@ -133,7 +133,7 @@ export class LeadDocumentsService {
 ## Error handling
 
 ```typescript
-import { DocumentClientError, DocumentClientTimeoutError } from '@dealplus/document-client';
+import { DocumentClientError, DocumentClientTimeoutError } from '@dealpulse/document-client';
 
 try {
   await client.upload(file);

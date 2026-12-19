@@ -13,7 +13,7 @@
 
 | UI area | Methods | Prefix / examples |
 |---------|---------|-------------------|
-| Leads | GET, POST, PATCH, DELETE | `/leads`, `/leads/:id`, lifecycle subpaths |
+| Leads | GET, POST, PATCH | `/leads`, `/leads/:id`, lifecycle subpaths |
 | Opportunities | GET, POST, PATCH | `/opportunities`, `/opportunities/:id`, `/opportunities/pipeline` |
 | RFP | GET, POST, PATCH | `/rfps`, `/rfps/:id`, nested document/extraction |
 | Documents | POST (multipart), GET | `/uploads`, `/documents/:id`, versions |

@@ -1,4 +1,4 @@
-# DealPlus permission matrix
+# DealPulse permission matrix
 
 **Status:** Baseline from PRD. Unknown detail stays TBD.  
 **Rule:** Enforce server-side. Role alone is never enough; also check team, territory, product vertical, ownership, assigned task and document permission. Deny by default.
@@ -15,6 +15,28 @@
 | Finance / Legal / Compliance reviewer | R assigned only | R assigned only | R assigned only | R assigned only | R assigned only | R assigned only | R assigned only | R U K assigned | R assigned only | R assigned only | R assigned only | R assigned scope |
 | CXO / Senior Leadership | R allowed scope | R allowed scope | R | R | R | R | R if authorized | R | R | R | R default; assigned actions only | R allowed scope |
 | Admin / Business Ops | Config only | Config only | Config only | Config only | Config only | Config only | Config only | Config only | Config only | Config only | Config only | Config + audit R |
+
+## Enforced today for the three portal roles
+
+Decided on 19 December 2026 and checked on the server for every call.
+
+| Action | Who |
+|---|---|
+| Edit a lead; unlink its files | Its owning Sales user, or an administrator |
+| Delete a lead, RFP or opportunity; permanently delete a file | Nobody |
+| Upload an RFP, run extraction, review extracted values | Sales |
+| Choose the Pre-Sales person (synopsis, deal, support request) | Sales; Pre-Sales accepts but cannot change the name |
+| Accept or return a synopsis or support request | Pre-Sales |
+| Edit an RFP deal | Pre-Sales from Qualification through Proposal, then Sales |
+| Edit a non-RFP deal | Sales |
+| Pre-PO evaluation | Pre-Sales, RFP deals only |
+| Sync, auto-assign, add or edit requirements, propose Tech Leads | Pre-Sales |
+| Edit, review and sign off the compliance matrix | Pre-Sales |
+| Change the compliance library | Administrator |
+| P&L decision; fallback plan; reopen or decline a held deal | P&L Head |
+| Put on hold, PO, recommendation, Close Won / Lost / No Bid | Sales; a held deal only by its owning Sales user |
+
+Not enforced yet: team, territory and product-vertical scope. Not decided: who may complete or cancel a support request.
 
 ## Required server checks
 

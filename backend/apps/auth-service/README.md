@@ -1,6 +1,6 @@
 # auth-service
 
-Local development identity API for DealPlus when Command Module iam-api is not running.
+Local development identity API for DealPulse when Command Module iam-api is not running.
 
 - Port: `3001` (see `PORT`)
 - Health: `GET /api/v1/health`

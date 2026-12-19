@@ -17,8 +17,8 @@ Owner: `<your name>` · Code: `backend/apps/opportunity-service` · Full contrac
 
 ## Setup (5 minutes)
 1. `cd backend && npm install`
-2. `.env` in `backend/` or the repo root, **not committed**:
-   `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=opportunity_db`, `DB_SSL_MODE=REQUIRED` (Aiven).
+2. `apps/opportunity-service/.env`, **not committed**:
+   `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=opportunity_db`, `DB_SSL_MODE=DISABLED`.
 3. `npm run opp:migrate`, then `npm run start:opportunities`.
 4. `curl localhost:3005/api/v1/health` → `"database":"connected"`.
 
@@ -71,7 +71,7 @@ Base: `/api/v1`. `:id` = numeric id or `OPP-YYYY-NNNNN`.
 | GET | `/opportunities/pipeline` | Pipeline totals by open stage |
 | GET | `/opportunities/:id` | One opportunity (all fields + calculated `_` values) |
 | PATCH | `/opportunities/:id` | Update any fields; `products[]` replaces all slots |
-| DELETE | `/opportunities/:id` | Soft delete |
+| DELETE | `/opportunities/:id` | Disabled (405): opportunities are never deleted |
 
 ### Stages
 | Method | Path | Body |
@@ -134,5 +134,5 @@ Envelope: `{ eventId, eventType, schemaVersion: 1, occurredAt, producer: "opport
 
 ## Rules we keep
 - Never read or write another service's database; use its API or events.
-- Don't commit `.env` or `ca.pem`.
+- Don't commit `.env`.
 - Schema changes go through migrations (`npm run opp:migrate`). `synchronize` stays off.

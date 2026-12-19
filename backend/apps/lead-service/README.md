@@ -4,7 +4,7 @@ DealPulse Lead microservice (NestJS) — CRUD, qualification, history, lifecycle
 
 ## Local setup
 
-1. Configure `backend/.env` for `dealplus_lead_db` (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL_CA`).
+1. Configure `backend/.env` for `dealpulse_lead_db` (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL_CA`).
 2. Review and apply migrations (non-destructive `CREATE` only in initial migration):
    - `npm run migration:lead:show` (from `backend/`)
    - `npm run migration:lead:run` when ready

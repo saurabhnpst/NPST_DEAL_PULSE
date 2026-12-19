@@ -1,6 +1,6 @@
 # Database Architecture
 
-Schema derived from **migrations and entities in source** only. Live managed MySQL (e.g. Aiven) alignment is **NOT VERIFIED** in this pass.
+Schema derived from **migrations and entities in source** only. Applied to local MySQL 8.4 on 2026-12-19.
 
 ## Database ownership
 
@@ -15,7 +15,7 @@ Schema derived from **migrations and entities in source** only. Live managed MyS
 | `compliance_db` | Compliance | Yes (`InitialComplianceSchema`) | TypeORM |
 | `iam_db` | Command Module | External (Postgres) | N/A |
 
-Local bootstrap: `docker/mysql/init-databases.sql` creates all seven MySQL databases and grants `dealplus` user.
+Local bootstrap: `docker/mysql/init-databases.sql` creates all seven MySQL databases and grants `dealpulse` user.
 
 **Rule:** No cross-database foreign keys. References to other services use UUID/string columns validated via HTTP.
 
@@ -82,8 +82,8 @@ erDiagram
 
 | Topic | Status |
 |-------|--------|
-| `document_db` vs legacy `dealplus_documents` | Consolidated per `docs/database/document-db-consolidation.md` |
-| SSL (`DB_SSL_CA`, `ca.pem`) | Used by RFP, Compliance, templates; path relative to `backend/` cwd |
+| `document_db` vs legacy document schema | Consolidated per `docs/database/document-db-consolidation.md` |
+| SSL (`DB_SSL_CA`, `ca.pem`) | Not used with local MySQL (`DB_SSL_MODE=DISABLED`) |
 | Per-service `.env` | Required at `apps/<service>/.env` for Nest bootstrap on several services |
 | Approval DB vs memory | **Inconsistent** — migrations exist but AppModule does not register TypeORM |
 

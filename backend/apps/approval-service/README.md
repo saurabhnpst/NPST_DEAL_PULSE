@@ -1,6 +1,6 @@
 # approval-service
 
-NestJS application for DealPlus Scope 1 approval workflow (mock-only local execution).
+NestJS application for DealPulse Scope 1 approval workflow (mock-only local execution).
 
 - Entry point: `src/main.ts`
 - Module: `src/app.module.ts`

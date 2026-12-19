@@ -1,4 +1,4 @@
-# DealPlus Starter Kit — Project Plan Context
+# DealPulse Starter Kit — Project Plan Context
 
 **Date:** 20 Nov 2026  
 **Status:** Starter kit scaffold complete  
@@ -6,7 +6,7 @@
 
 ## 1. Project context
 
-DealPlus is an in-house NPST portal for sales opportunity workflow and visibility through **PO receipt**. It gives Sales, Pre-Sales/Solution, P&L Heads, reviewers and leadership a shared, role-appropriate view of leads, opportunities, proposals, commercial history and decisions.
+DealPulse is an in-house NPST portal for sales opportunity workflow and visibility through **PO receipt**. It gives Sales, Pre-Sales/Solution, P&L Heads, reviewers and leadership a shared, role-appropriate view of leads, opportunities, proposals, commercial history and decisions.
 
 Key boundaries from the PRDs:
 
@@ -29,7 +29,7 @@ Current stack:
 
 | File / area | Why written |
 |---|---|
-| `AGENTS.md` | Gives every agent the repo operating model: stack, verification commands, no-CI rule, workflow boundaries, notification behavior, RFP/compliance controls, server-side permissions, audit and no silent overwrite. This replaces the earlier generic instructions with DealPlus-specific rules. |
+| `AGENTS.md` | Gives every agent the repo operating model: stack, verification commands, no-CI rule, workflow boundaries, notification behavior, RFP/compliance controls, server-side permissions, audit and no silent overwrite. This replaces the earlier generic instructions with DealPulse-specific rules. |
 | `.cursor/rules/00-core.mdc` | Global guardrails: inspect before edit, ask plan for multi-file work, no auth/billing/schema edits without authorization, strict schemas first, no `any`, preserve TBDs and history. |
 | `.cursor/rules/10-typescript.mdc` | Glob-loaded for TS/TSX. Enforces strict types, `unknown` narrowing, schema-first DTOs and no drive-by JSX conversion. Sources workflow unions from `docs/workflow-states.md`. |
 | `.cursor/rules/20-nestjs.mdc` | Glob-loaded for backend TS. Keeps handlers thin, service databases isolated, events idempotent and permissions sourced from `docs/permission-matrix.md`. |

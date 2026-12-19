@@ -1,4 +1,4 @@
-# DealPlus TBD register
+# DealPulse TBD register
 
 **Status:** Working register  
 **Rule:** If a task touches any TBD below, stop and ask. Do not invent values.  

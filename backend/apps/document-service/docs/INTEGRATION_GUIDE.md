@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-The Document Service (`document-service`) is the shared file capability for DealPlus CRM. It owns:
+The Document Service (`document-service`) is the shared file capability for DealPulse CRM. It owns:
 
 - File validation and antivirus scanning (ClamAV)
 - Object storage (MinIO, S3-compatible API)
@@ -29,14 +29,14 @@ Swagger UI (local): `http://localhost:3005/api/docs`
 | GET | `/documents` | Paginated document list |
 | GET | `/documents/:id` | Document metadata |
 | PATCH | `/documents/:id` | Update editable metadata |
-| DELETE | `/documents/:id` | Delete document and all versions |
+| DELETE | `/documents/:id` | Disabled (405): files are never permanently deleted, only unlinked |
 | GET | `/documents/:id/download` | Download current version |
 | POST | `/documents/:documentId/versions` | Upload new version |
 | GET | `/documents/:documentId/versions` | Version history |
 | GET | `/documents/:documentId/versions/:versionNumber/download` | Download specific version |
 | POST | `/documents/:documentId/attachments` | Attach document to CRM entity |
 | GET | `/documents/:documentId/attachments` | List attachments for a document |
-| DELETE | `/documents/:documentId/attachments/:attachmentId` | Detach (does not delete file) |
+| DELETE | `/documents/:documentId/attachments/:attachmentId` | Unlink (file stays). Owning Sales user or admin only |
 | GET | `/entity-documents` | List documents for a CRM entity |
 
 ### Common errors
@@ -141,7 +141,7 @@ Versions are immutable; each upload creates a new MinIO object key.
 
 ## 10. Official TypeScript SDK
 
-Use **`@dealplus/document-client`** from `packages/document-client` in this monorepo (publishable to GitHub Packages). It wraps the REST APIs below with typed methods and optional NestJS module integration. See `packages/document-client/README.md`.
+Use **`@dealpulse/document-client`** from `packages/document-client` in this monorepo (publishable to GitHub Packages). It wraps the REST APIs below with typed methods and optional NestJS module integration. See `packages/document-client/README.md`.
 
 ## 11. NestJS consumer example (HttpService)
 

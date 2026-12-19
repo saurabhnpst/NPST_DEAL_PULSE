@@ -64,4 +64,4 @@ Envelope: `{ eventId, eventType, schemaVersion, occurredAt, producer: "assignmen
 - Never read or write another service's database; use its API.
 - The Opportunity Service stays the source of truth for owner / Pre-Sales owner / People; we update it through its API.
 - Schema changes go through migrations; `schema.sql` and the migration must match (a test checks this).
-- Don't commit `.env` or `ca.pem`.
+- Don't commit `.env`.

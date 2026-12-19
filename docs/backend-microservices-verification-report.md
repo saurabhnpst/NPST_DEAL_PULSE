@@ -2,7 +2,7 @@
 
 **Date:** 2025-11-25  
 **Scope:** Lead, Opportunity, Assignment, RFP, Document, Approval, Compliance (no API Gateway, no frontend, no production auth implementation)  
-**Environment:** Local `dealplus-mysql` (Docker), `dealpulse-redis`, object storage on port `9000` (non–`dealplus-minio` compose stack; MinIO client succeeded from Document Service), ClamAV via `dealpulse-documents-clamav`
+**Environment:** Local `dealpulse-mysql` (Docker), `dealpulse-redis`, object storage on port `9000` (non–`dealpulse-minio` compose stack; MinIO client succeeded from Document Service), ClamAV via `dealpulse-documents-clamav`
 
 ---
 
@@ -62,7 +62,7 @@
 |------|--------|
 | **Startup** | `npx nest start lead-service` with `DB_*` → `lead_db`, `PORT=3002`, `REDIS_SERVICE_URL=` |
 | **DB** | `lead_db`, TypeORM, migrations present |
-| **Independence** | MySQL only; `DealplusAuthModule` uses passthrough guard when session Redis unset |
+| **Independence** | MySQL only; `DealPulseAuthModule` uses passthrough guard when session Redis unset |
 
 **Routes exercised**
 
@@ -157,9 +157,9 @@
 
 | Item | Result |
 |------|--------|
-| **Startup** | `PORT=3005`, **`DB_NAME=document_db`** (confirmed; not legacy `dealplus_documents`) |
+| **Startup** | `PORT=3005`, **`DB_NAME=document_db`** (confirmed; not legacy document schema) |
 | **DB** | Fails if `apps/document-service/.env` sets `DB_SSL_CA` against non-TLS local MySQL; succeeds with `DB_SSL_CA` cleared |
-| **MinIO** | `MINIO_*` to `127.0.0.1:9000`; bucket `dealplus-documents` created on startup |
+| **MinIO** | `MINIO_*` to `127.0.0.1:9000`; bucket `dealpulse-documents` created on startup |
 | **ClamAV** | Scan reached `CLEAN` on test upload |
 
 **Routes exercised**
@@ -231,7 +231,7 @@
 
 | Service | Runs without other microservices? | MySQL | Redis | RabbitMQ / Bull | MinIO | Other |
 |---------|-----------------------------------|-------|-------|-----------------|-------|-------|
-| Lead | Yes | Required | Optional (session); passthrough if empty | No | No | `DealplusAuthModule` |
+| Lead | Yes | Required | Optional (session); passthrough if empty | No | No | `DealPulseAuthModule` |
 | Opportunity | Yes | Required | No hard dependency in app module | Outbox only (no publisher required to start) | No | Loads `backend/.env` if present |
 | Assignment | Yes | Required | No | Outbox only | No | |
 | RFP | Yes* | Required | Bull root config uses Redis — **Redis must be reachable to boot** | Workers/queues not required for basic RFP CRUD | No | Optional HTTP to Document Service for document flows |
@@ -253,7 +253,7 @@
    Mirror Opportunity/Assignment: optional `DB_SSL_CA`, `DB_SSL_MODE=DISABLED` for local MySQL. Today `getOrThrow('DB_SSL_CA')` and forced `ssl: { ca, rejectUnauthorized: true }` prevent local startup.
 
 2. **Document & RFP committed `.env` / migration CLI (P0)**  
-   Remove or comment `DB_SSL_CA` in local `.env` files when using `dealplus-mysql` without TLS. Fix `npm run migration:run` (document) and lead/rfp CLI data sources that default `./ca.pem`.
+   Remove or comment `DB_SSL_CA` in local `.env` files when using `dealpulse-mysql` without TLS. Fix `npm run migration:run` (document) and lead/rfp CLI data sources that default `./ca.pem`.
 
 3. **Opportunity vs Document port defaults (P1)**  
    Document `.env.example` and Opportunity default both use `3005`. Standardize ports in examples (`OPPORTUNITY_SERVICE_PORT=3003`, Document `3005`).
