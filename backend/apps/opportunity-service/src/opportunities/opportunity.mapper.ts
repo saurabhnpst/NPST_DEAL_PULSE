@@ -22,6 +22,8 @@ const SYSTEM_FIELDS = [
   'id', 'publicId', 'stage',
   'closedValue', 'earlyClose', 'overrideReason', 'overrideJustification',
   'licence', 'milestones', 'amcTerm', 'poNumber', 'poFileDocumentId',
+  // Closed Won is coupled with PO receipt: these are set only by close-won (never by PATCH).
+  'poReceived', 'poDate', 'poValue', 'noBidReason',
   'holdFallbacks', 'currentCommercialLines',
   'createdByUserId', 'lastModifiedByUserId',
 ] as const satisfies readonly (keyof Opportunity)[];

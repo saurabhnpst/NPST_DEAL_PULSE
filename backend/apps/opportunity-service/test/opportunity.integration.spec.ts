@@ -64,6 +64,12 @@ describe('Opportunity HTTP integration (mocked services)', () => {
     }).compile();
 
     app = module.createNestApplication();
+    // Requests arrive as already-verified service calls (in the running service the signature middleware sets this);
+    // the role rules themselves are covered in src/common/opportunity-roles.spec.ts.
+    app.use((req: { method: string; url: string; dealpulseIdentity?: unknown }, _res: unknown, next: () => void) => {
+      req.dealpulseIdentity = { kind: 'service', svc: 'test', m: req.method, p: req.url, exp: Date.now() + 60_000 };
+      next();
+    });
     configureApp(app);
     await app.init();
   });
@@ -145,15 +151,19 @@ describe('Opportunity HTTP integration (mocked services)', () => {
       expect(opportunities.update).not.toHaveBeenCalled();
     });
 
-    it('drops unknown fields and stage instead of failing', async () => {
+    it('drops unknown fields instead of failing', async () => {
       await request(app.getHttpServer())
         .patch('/api/v1/opportunities/1')
-        .send({ notes: 'ok', stage: 'Closed Won', somethingElse: 1 })
+        .send({ notes: 'ok', somethingElse: 1 })
         .expect(200);
       const dto = opportunities.update.mock.calls[0][1];
       expect(dto.notes).toBe('ok');
-      expect(dto).not.toHaveProperty('stage');
       expect(dto).not.toHaveProperty('somethingElse');
+    });
+
+    it.each([{ stage: 'Closed Won' }, { poReceived: 'Yes' }, { poValue: 5 }])('refuses a direct edit of %j instead of ignoring it', async (body) => {
+      await request(app.getHttpServer()).patch('/api/v1/opportunities/1').send({ notes: 'ok', ...body }).expect(400);
+      expect(opportunities.update).not.toHaveBeenCalled();
     });
 
     it('validates picklist values', async () => {

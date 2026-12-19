@@ -30,6 +30,9 @@ import { OpportunityHistoryService } from '../history/opportunity-history.servic
 import { OpportunityPipelineService } from '../pipeline/opportunity-pipeline.service';
 import { OpportunityFallbackController } from '../fallback/opportunity-fallback.controller';
 import { OpportunityFallbackService } from '../fallback/opportunity-fallback.service';
+import { OpportunityReevaluationController } from '../reevaluation/opportunity-reevaluation.controller';
+import { OpportunityReevaluationService } from '../reevaluation/opportunity-reevaluation.service';
+import { DealChangeService } from '../common/deal-change.service';
 import { ExternalReferencesService } from '../integrations/external-references.service';
 import { OpportunityEventPublisher } from '../events/opportunity-event.publisher';
 import { OpportunityDecision } from '../entities/opportunity-decision.entity';
@@ -64,6 +67,7 @@ import { OpportunityEvaluationsService } from '../evaluations/opportunity-evalua
     OpportunityPoController,
     OpportunityHistoryController,
     OpportunityFallbackController,
+    OpportunityReevaluationController,
     OpportunityDecisionsController,
     OpportunityEvaluationsController,
   ],
@@ -81,6 +85,8 @@ import { OpportunityEvaluationsService } from '../evaluations/opportunity-evalua
     OpportunityHistoryService,
     OpportunityPipelineService,
     OpportunityFallbackService,
+    OpportunityReevaluationService,
+    DealChangeService,
     ExternalReferencesService,
     OpportunityEventPublisher,
     OpportunityDecisionsService,

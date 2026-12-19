@@ -1,3 +1,4 @@
+import { OpportunityRole } from '../common/opportunity-role.guard';
 import {
   Body,
   Controller,
@@ -5,6 +6,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  MethodNotAllowedException,
   Param,
   Patch,
   Post,
@@ -26,6 +28,7 @@ export class OpportunitiesController {
   ) {}
 
   @Post()
+  @OpportunityRole('create')
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateOpportunityDto, @ActorId() actor?: number) {
     const data = await this.opportunities.create(dto, actor);
@@ -51,6 +54,7 @@ export class OpportunitiesController {
   }
 
   @Patch(':id')
+  @OpportunityRole('edit')
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateOpportunityDto,
@@ -60,10 +64,9 @@ export class OpportunitiesController {
     return ok(data);
   }
 
+  /** Disabled: opportunities are never deleted. */
   @Delete(':id')
-  @HttpCode(HttpStatus.OK)
-  async remove(@Param('id') id: string, @ActorId() actor?: number) {
-    const data = await this.opportunities.softDelete(id, actor);
-    return ok(data);
+  remove(): never {
+    throw new MethodNotAllowedException('Opportunities cannot be deleted');
   }
 }

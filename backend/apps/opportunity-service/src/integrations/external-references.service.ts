@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { serviceAuthHeaders } from '../../../../libs/common/src/auth/internal-identity';
 
 export type ReferenceCheckResult = {
   ok: boolean;
@@ -28,9 +29,10 @@ export class ExternalReferencesService {
     const base = this.baseUrl('auth');
     if (!base) return { ok: true, skipped: true };
     try {
-      const res = await fetch(`${base.replace(/\/$/, '')}/api/v1/users/${userId}`, {
+      const url = `${base.replace(/\/$/, '')}/api/v1/users/${userId}`;
+      const res = await fetch(url, {
         method: 'GET',
-        headers: { accept: 'application/json' },
+        headers: { accept: 'application/json', ...serviceAuthHeaders('opportunity-service', 'GET', url) },
         signal: AbortSignal.timeout(3000),
       });
       if (res.ok) return { ok: true, skipped: false };
@@ -54,10 +56,12 @@ export class ExternalReferencesService {
     const base = this.baseUrl('document');
     if (!base) return { ok: true, skipped: true };
     try {
-      const res = await fetch(
-        `${base.replace(/\/$/, '')}/api/v1/documents/${documentId}`,
-        { method: 'GET', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(3000) },
-      );
+      const url = `${base.replace(/\/$/, '')}/api/v1/documents/${documentId}`;
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { accept: 'application/json', ...serviceAuthHeaders('opportunity-service', 'GET', url) },
+        signal: AbortSignal.timeout(3000),
+      });
       if (res.ok) return { ok: true, skipped: false };
       if (this.strict()) {
         return { ok: false, skipped: false, message: `Document ${documentId} not found` };

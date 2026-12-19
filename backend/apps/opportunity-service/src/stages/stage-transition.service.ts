@@ -13,7 +13,7 @@ import { OPPORTUNITY_EVENT_TYPES } from '../events/domain-event';
 type HistoryDetails = Partial<
   Pick<
     OpportunityStageHistory,
-    | 'lostReason' | 'lostReasonRemark'
+    | 'lostReason' | 'lostReasonRemark' | 'noBidReason'
     | 'holdReason' | 'holdDetails' | 'holdUntil' | 'holdFromStage'
     | 'earlyClose' | 'overrideReason' | 'overrideJustification'
     | 'poDate' | 'poValue' | 'closedValue'
@@ -29,6 +29,8 @@ type StageMove = {
   details?: HistoryDetails;
   /** Appended to the history text "Stage: A → B". */
   note?: string;
+  /** Extra outbox events written in the same transaction. */
+  events?: { type: string; payload: Record<string, unknown> }[];
 };
 
 type OverrideInput = { overrideReason?: string | null; overrideJustification?: string | null };
@@ -112,6 +114,7 @@ export class StageTransitionService {
   ) {
     return this.move(id, body.changedByUserId, (opp) => {
       this.validation.assertCanClose(opp, 'Closed Won');
+      this.validation.assertMayCloseHeld(opp, body.changedByUserId);
       this.validation.validateCloseWon(opp, body);
       const override = this.earlyCloseOverride(opp, body);
       const poDate = day(body.poDate) as string;
@@ -138,6 +141,11 @@ export class StageTransitionService {
         },
         details: { poDate, poValue, closedValue: poValue, ...won, ...override },
         note: ` · PO ${symbol}${body.poValue} dated ${poDate}${this.overrideNote(override)}`,
+        // Closed Won is coupled with PO receipt: closing as Won is the moment the PO is received.
+        events: [{
+          type: OPPORTUNITY_EVENT_TYPES.PO_RECEIVED,
+          payload: { publicId: opp.publicId, poNumber: opp.poNumber, poDate, poValue: Number(poValue) },
+        }],
       };
     });
   }
@@ -148,6 +156,7 @@ export class StageTransitionService {
   ) {
     return this.move(id, body.changedByUserId, (opp) => {
       this.validation.assertCanClose(opp, 'Closed Lost');
+      this.validation.assertMayCloseHeld(opp, body.changedByUserId);
       this.validation.validateCloseLost(opp, body);
       const override = this.earlyCloseOverride(opp, body);
       const lostReasonRemark = body.lostReasonRemark?.trim() || null;
@@ -166,16 +175,18 @@ export class StageTransitionService {
     });
   }
 
-  closeNoBid(id: string, body: OverrideInput & { changedByUserId?: number }) {
+  closeNoBid(id: string, body: OverrideInput & { noBidReason: string; changedByUserId?: number }) {
     return this.move(id, body.changedByUserId, (opp) => {
       this.validation.assertCanClose(opp, 'No Bid');
+      this.validation.assertMayCloseHeld(opp, body.changedByUserId);
       this.validation.validateCloseNoBid(opp, body);
       const override = this.earlyCloseOverride(opp, body);
+      const noBidReason = body.noBidReason.trim();
       return {
         toStage: 'No Bid',
-        update: (o) => Object.assign(o, override),
-        details: override,
-        note: this.overrideNote(override),
+        update: (o) => Object.assign(o, { noBidReason }, override),
+        details: { noBidReason, ...override },
+        note: ` (${noBidReason})${this.overrideNote(override)}`,
       };
     });
   }
@@ -187,6 +198,7 @@ export class StageTransitionService {
     return this.move(id, body.changedByUserId, (opp) => {
       this.validation.assertCanReopen(opp, body.stage);
       this.validation.validateReopenFallback(body);
+      this.validation.assertReevaluationRequested(opp);
       const entry: HoldFallbackJson = {
         kind: 'Reopened',
         by: body.changedByUserId ? String(body.changedByUserId) : 'system',
@@ -256,6 +268,9 @@ export class StageTransitionService {
         pk,
         { publicId: opp.publicId, fromStage, toStage: step.toStage },
       );
+      for (const e of step.events ?? []) {
+        await this.events.publishInTransaction(manager, e.type, pk, e.payload);
+      }
     });
 
     return this.opportunities.findOne(pk);

@@ -40,7 +40,8 @@ export type DealTeamMemberJson = {
 };
 
 export type HoldFallbackJson = {
-  kind: 'Fallback' | 'Reopened';
+  /** Requested / Declined: the owner's re-evaluation request and the P&L Head's refusal (text in `comment`). */
+  kind: 'Fallback' | 'Reopened' | 'Requested' | 'Declined';
   by: string;
   at: string;
   plan: string;
@@ -372,6 +373,9 @@ export class Opportunity {
 
   @Column({ name: 'lost_reason_remark', type: 'varchar', length: 255, nullable: true })
   lostReasonRemark: string | null;
+
+  @Column({ name: 'no_bid_reason', type: 'varchar', length: 255, nullable: true })
+  noBidReason: string | null;
 
   @Column({ name: 'hold_reason', type: 'varchar', length: 64, nullable: true })
   holdReason: string | null;

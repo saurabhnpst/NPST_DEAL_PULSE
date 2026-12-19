@@ -94,8 +94,7 @@ function sslRejectUnauthorizedExplicit(): boolean | undefined {
 }
 
 /**
- * Aiven MySQL with ssl-mode=REQUIRED: TLS on the wire without CA verification.
- * With project ca.pem (from Aiven Console): VERIFY_CA — set DB_SSL_REJECT_UNAUTHORIZED=true.
+ * Local MySQL: DB_SSL_MODE=DISABLED. For a server with TLS: REQUIRED (no CA check) or VERIFY_CA with DB_SSL_CA.
  */
 function readSslOptions(): MysqlSsl | undefined {
   const mode = (
@@ -117,12 +116,16 @@ function readSslOptions(): MysqlSsl | undefined {
     };
   }
 
+  if (mode === 'VERIFY_CA' || mode === 'VERIFY_IDENTITY') {
+    throw new Error(
+      'opportunity-service: DB_SSL_CA file not found.',
+    );
+  }
+
   if (process.env.DB_SSL_CA || process.env.OPPORTUNITY_DB_SSL_CA) {
     // eslint-disable-next-line no-console
     console.warn(
-      '[opportunity-service] DB_SSL_CA is set but the CA file was not found. '
-      + 'Using TLS without certificate verification (MySQL ssl-mode=REQUIRED). '
-      + 'Download the project CA from Aiven Console to enable VERIFY_CA.',
+      '[opportunity-service] DB_SSL_CA is set but file was not found; TLS without CA verification.',
     );
   }
 

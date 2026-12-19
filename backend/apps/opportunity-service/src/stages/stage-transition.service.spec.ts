@@ -1,4 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { LOST_REASONS } from './stage-definitions';
 import { Opportunity } from '../entities/opportunity.entity';
 import { OpportunityProduct } from '../entities/opportunity-product.entity';
 import { OpportunitiesService } from '../opportunities/opportunities.service';
@@ -164,11 +165,19 @@ describe('StageTransitionService', () => {
     );
   });
 
-  it('close-no-bid moves to No Bid', async () => {
+  it('close-no-bid moves to No Bid and records the reason', async () => {
     setup('Proposal');
-    const res = await service.closeNoBid('99', {});
+    const res = await service.closeNoBid('99', { noBidReason: ' Not eligible (turnover) ' });
     expect(res.stage).toBe('No Bid');
     expect(res._forecast).toBe('Omitted');
+    expect(saved).toMatchObject({ noBidReason: 'Not eligible (turnover)' });
+    expect(historyRows[0]).toMatchObject({ noBidReason: 'Not eligible (turnover)' });
+    expect(historyRows[0].narrative).toBe('Stage: Proposal → No Bid (Not eligible (turnover))');
+  });
+
+  it('close-no-bid without a reason is rejected', async () => {
+    setup('Proposal');
+    await expect(service.closeNoBid('99', { noBidReason: '  ' })).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('hold stores reason, review date and the stage it was held from', async () => {
@@ -194,8 +203,31 @@ describe('StageTransitionService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  const requested = { kind: 'Requested' as const, by: '1', at: '2026-12-19T10:00:00.000Z', plan: '', comment: 'Budget is back' };
+
+  it.each([
+    ['no request', []],
+    ['a declined request', [{ ...requested, kind: 'Declined' as const }, requested]],
+    ['only a fallback plan', [{ ...requested, kind: 'Fallback' as const }]],
+  ])('reopen is refused with %s', async (_name, holdFallbacks) => {
+    setup('On Hold', { holdFallbacks });
+    await expect(service.reopen('99', { stage: 'Proposal', plan: 'p', comment: 'c', changedByUserId: 2 })).rejects.toBeInstanceOf(ConflictException);
+    expect(saved).toBeUndefined();
+  });
+
+  it('a held deal is closed only by its owning Sales user; other stages by any Sales user', async () => {
+    const lost = { lostReason: LOST_REASONS[0], lostReasonRemark: 'x' };
+    setup('On Hold');
+    await expect(service.closeLost('99', { ...lost, changedByUserId: 4 })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.closeNoBid('99', { noBidReason: 'x', changedByUserId: 4 })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.closeWon('99', { poDate: '2026-12-19', poValue: 5, changedByUserId: 4 })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.closeLost('99', { ...lost, changedByUserId: 1 })).resolves.toMatchObject({ stage: 'Closed Lost' });
+    setup('Negotiation');
+    await expect(service.closeLost('99', { ...lost, changedByUserId: 4 })).resolves.toMatchObject({ stage: 'Closed Lost' });
+  });
+
   it('reopen moves On Hold back to an open stage and records the fallback', async () => {
-    setup('On Hold', { holdFromStage: 'Proposal', holdUntil: '2027-01-10' });
+    setup('On Hold', { holdFromStage: 'Proposal', holdUntil: '2027-01-10', holdFallbacks: [requested] });
     const res = await service.reopen('99', {
       stage: 'Qualification',
       plan: 'Phased rollout',

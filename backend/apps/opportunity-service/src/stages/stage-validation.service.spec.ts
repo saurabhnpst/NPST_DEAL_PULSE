@@ -80,8 +80,9 @@ describe('StageValidationService', () => {
     ).toThrow(BadRequestException);
   });
 
-  it('close-no-bid passes without extra fields', () => {
-    expect(() => svc.validateCloseNoBid(oppAt('Negotiation'), {})).not.toThrow();
+  it('close-no-bid requires a reason', () => {
+    expect(() => svc.validateCloseNoBid(oppAt('Negotiation'), {})).toThrow(BadRequestException);
+    expect(() => svc.validateCloseNoBid(oppAt('Negotiation'), { noBidReason: 'Out of scope' })).not.toThrow();
   });
 
   it('reopen requires On Hold and open target stage', () => {

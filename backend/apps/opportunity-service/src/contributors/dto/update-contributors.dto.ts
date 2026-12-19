@@ -1,7 +1,15 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsOptional, ValidateNested } from 'class-validator';
+import { IsArray, IsInt, IsOptional, Min, ValidateNested } from 'class-validator';
 import { RefIdField, TextField } from '../../common/validation';
 import { DealTeamMemberDto } from '../../opportunities/dto/stage-task.dto';
+
+/** PATCH /opportunities/:id/contributors/presales-owner */
+export class TagPresalesDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  presalesUserId: number;
+}
 
 /** PATCH /opportunities/:id/contributors (same rules as the main PATCH). */
 export class UpdateContributorsDto {

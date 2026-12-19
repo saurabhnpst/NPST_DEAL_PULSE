@@ -1,3 +1,4 @@
+import { OpportunityRole } from '../common/opportunity-role.guard';
 import { Body, Controller, Get, Param, Put } from '@nestjs/common';
 import { ok } from '../common/api-response';
 import { ActorId } from '../common/actor';
@@ -14,6 +15,7 @@ export class OpportunityProductsController {
   }
 
   @Put()
+  @OpportunityRole('edit')
   async replace(
     @Param('id') id: string,
     @Body() dto: ReplaceProductsDto,

@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { openReevaluationRequest } from '../reevaluation/reevaluation-request';
 import { Opportunity, StageTaskJson } from '../entities/opportunity.entity';
 import {
   EARLY_STAGES,
@@ -167,8 +168,11 @@ export class StageValidationService {
 
   validateCloseNoBid(
     opp: Opportunity,
-    payload: { overrideReason?: string | null; overrideJustification?: string | null },
+    payload: { noBidReason?: string | null; overrideReason?: string | null; overrideJustification?: string | null },
   ): void {
+    if (!payload.noBidReason?.trim()) {
+      throw new BadRequestException('noBidReason is required to close as No Bid');
+    }
     if (this.needsEarlyCloseOverride(opp)) {
       if (!payload.overrideReason || !OVERRIDE_REASONS.includes(payload.overrideReason)) {
         throw new BadRequestException(
@@ -187,6 +191,24 @@ export class StageValidationService {
     }
     if (!OPEN_STAGES.includes(targetStage)) {
       throw new BadRequestException(`Reopen target must be an open stage (${OPEN_STAGES.join(', ')})`);
+    }
+  }
+
+  /** The P&L Head reopens only what the owning Sales user asked to have re-evaluated. */
+  assertReevaluationRequested(opp: Opportunity): void {
+    if (!openReevaluationRequest(opp.holdFallbacks)) {
+      throw new ConflictException('The Sales owner has not asked for a re-evaluation of this deal yet');
+    }
+  }
+
+  /** While a deal is on hold only its owning Sales user may close it; other stages stay open to all of Sales. */
+  assertMayCloseHeld(opp: Opportunity, actorId?: number): void {
+    if (opp.stage === 'On Hold') this.assertDealOwner(opp, actorId, 'close it while it is on hold');
+  }
+
+  assertDealOwner(opp: Opportunity, actorId: number | undefined, what: string): void {
+    if (actorId == null || String(opp.ownerUserId ?? '') !== String(actorId)) {
+      throw new ForbiddenException(`Only the Sales owner of this deal can ${what}`);
     }
   }
 

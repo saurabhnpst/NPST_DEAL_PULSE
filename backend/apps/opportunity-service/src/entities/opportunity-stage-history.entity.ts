@@ -36,6 +36,9 @@ export class OpportunityStageHistory {
   @Column({ name: 'lost_reason_remark', type: 'varchar', length: 255, nullable: true })
   lostReasonRemark: string | null;
 
+  @Column({ name: 'no_bid_reason', type: 'varchar', length: 255, nullable: true })
+  noBidReason: string | null;
+
   @Column({ name: 'hold_reason', type: 'varchar', length: 64, nullable: true })
   holdReason: string | null;
 

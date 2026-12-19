@@ -1,4 +1,8 @@
-/** Mirrors `frontend/src/data/defaults.js` stage metadata (source of truth). */
+/**
+ * Mirrors `frontend/src/data/defaults.js` stage metadata.
+ * Probabilities follow the PRD source table (Qualification 10, Needs Analysis 35, Impact Analysis 50,
+ * Negotiation 90, Closed Won 100). Proposal and Closed Lost are TBD in the PRD and keep their earlier values.
+ */
 
 export type StageName =
   | 'Qualification'
@@ -20,10 +24,10 @@ export type StageDefinition = {
 
 export const STAGES: StageDefinition[] = [
   { name: 'Qualification', prob: 10, forecast: 'Pipeline', open: true },
-  { name: 'Needs Analysis', prob: 25, forecast: 'Pipeline', open: true },
-  { name: 'Impact Analysis', prob: 40, forecast: 'Pipeline', open: true },
+  { name: 'Needs Analysis', prob: 35, forecast: 'Pipeline', open: true },
+  { name: 'Impact Analysis', prob: 50, forecast: 'Pipeline', open: true },
   { name: 'Proposal', prob: 60, forecast: 'Best Case', open: true },
-  { name: 'Negotiation', prob: 80, forecast: 'Commit', open: true },
+  { name: 'Negotiation', prob: 90, forecast: 'Commit', open: true },
   { name: 'Closed Won', prob: 100, forecast: 'Closed', open: false },
   { name: 'Closed Lost', prob: 0, forecast: 'Omitted', open: false },
   { name: 'No Bid', prob: 0, forecast: 'Omitted', open: false },

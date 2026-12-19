@@ -1,3 +1,4 @@
+import { OpportunityRole } from '../common/opportunity-role.guard';
 import {
   Body,
   Controller,
@@ -6,7 +7,9 @@ import {
   HttpStatus,
   Param,
   Post,
+  UseGuards,
 } from '@nestjs/common';
+import { SalesGuard } from '../../../../libs/common/src/auth/role.guards';
 import { ok } from '../common/api-response';
 import { ActorId, pickActor } from '../common/actor';
 import { StageTransitionService } from './stage-transition.service';
@@ -27,6 +30,7 @@ export class OpportunityStagesController {
   }
 
   @Post('stages/:stageId/complete')
+  @OpportunityRole('edit')
   @HttpCode(HttpStatus.OK)
   async complete(
     @Param('id') id: string,
@@ -36,6 +40,7 @@ export class OpportunityStagesController {
   }
 
   @Post('stages/:stageId/proceed')
+  @OpportunityRole('edit')
   @HttpCode(HttpStatus.OK)
   async proceed(
     @Param('id') id: string,
@@ -48,6 +53,7 @@ export class OpportunityStagesController {
   }
 
   @Post('hold')
+  @OpportunityRole('hold')
   @HttpCode(HttpStatus.OK)
   async hold(@Param('id') id: string, @Body() body: HoldOpportunityDto, @ActorId() actor?: number) {
     const data = await this.stages.hold(id, { ...body, changedByUserId: pickActor(actor, body.changedByUserId) });
@@ -55,6 +61,7 @@ export class OpportunityStagesController {
   }
 
   @Post('close-won')
+  @UseGuards(SalesGuard)
   @HttpCode(HttpStatus.OK)
   async closeWon(@Param('id') id: string, @Body() body: CloseWonDto, @ActorId() actor?: number) {
     const data = await this.stages.closeWon(id, { ...body, changedByUserId: pickActor(actor, body.changedByUserId) });
@@ -62,6 +69,7 @@ export class OpportunityStagesController {
   }
 
   @Post('close-lost')
+  @UseGuards(SalesGuard)
   @HttpCode(HttpStatus.OK)
   async closeLost(@Param('id') id: string, @Body() body: CloseLostDto, @ActorId() actor?: number) {
     const data = await this.stages.closeLost(id, { ...body, changedByUserId: pickActor(actor, body.changedByUserId) });
@@ -69,6 +77,7 @@ export class OpportunityStagesController {
   }
 
   @Post('close-no-bid')
+  @UseGuards(SalesGuard)
   @HttpCode(HttpStatus.OK)
   async closeNoBid(@Param('id') id: string, @Body() body: CloseNoBidDto, @ActorId() actor?: number) {
     const data = await this.stages.closeNoBid(id, { ...body, changedByUserId: pickActor(actor, body.changedByUserId) });
@@ -76,6 +85,7 @@ export class OpportunityStagesController {
   }
 
   @Post('reopen')
+  @OpportunityRole('reopen')
   @HttpCode(HttpStatus.OK)
   async reopen(@Param('id') id: string, @Body() body: ReopenOpportunityDto, @ActorId() actor?: number) {
     const data = await this.stages.reopen(id, { ...body, changedByUserId: pickActor(actor, body.changedByUserId) });

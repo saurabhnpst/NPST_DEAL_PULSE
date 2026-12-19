@@ -1,4 +1,4 @@
-import { missingRequiredFields } from './stage-field-rules';
+import { DEAL_SIZE_RULE, missingRequiredFields } from './stage-field-rules';
 
 describe('stage-field-rules (frontend GROUPS parity)', () => {
   const base = {
@@ -16,6 +16,17 @@ describe('stage-field-rules (frontend GROUPS parity)', () => {
   it('Qualification requires compellingEvent and financials', () => {
     const missing = missingRequiredFields(0, { ...base, compellingEvent: '' });
     expect(missing).toContain('Compelling Event');
+  });
+
+  it('Qualification allows ARR or One Time to be 0 but not both', () => {
+    expect(missingRequiredFields(0, { ...base, arr: 0, oneTime: 5000000 })).toEqual([]);
+    expect(missingRequiredFields(0, { ...base, arr: 1200000, oneTime: 0 })).toEqual([]);
+    expect(missingRequiredFields(0, { ...base, arr: 0, oneTime: 0 })).toEqual([DEAL_SIZE_RULE]);
+  });
+
+  it('Qualification still requires ARR and One Time to be entered', () => {
+    const missing = missingRequiredFields(0, { ...base, arr: null, oneTime: 100 });
+    expect(missing).toContain('Annual Recurring Revenue (ARR)');
   });
 
   it('Needs Analysis requires reqReceived = Yes', () => {
