@@ -1,0 +1,3 @@
+const G='http://127.0.0.1:3010/api/v1',Z='00000000-0000-4000-8000-000000000000';
+for(const [m,p,b] of [['GET','/leads?limit=1'],['GET','/opportunities?limit=1'],['GET','/rfps?limit=1'],['GET','/approvals'],['GET','/opportunity-decisions'],['GET','/handoffs'],['GET',`/documents/${Z}/download`],['POST',`/rfps/${Z}/versions/${Z}/extraction`],['POST',`/rfps/${Z}/documents/${Z}/processing`],['POST',`/rfps/${Z}/requirements/extraction`,{}],['GET',`/rfps/${Z}/requirements`]]){
+ const r=await fetch(G+p,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined});console.log(r.status,m,p.replaceAll(Z,':none'),'|',(await r.text()).slice(0,90));}
