@@ -56,7 +56,7 @@ const child = spawn(bin, ['server', dataDir, '--address', `:${port}`, '--console
   stdio: 'inherit',
   env: {
     ...process.env,
-    MINIO_ROOT_USER: docEnv.MINIO_ACCESS_KEY || 'dealplus_admin',
+    MINIO_ROOT_USER: docEnv.MINIO_ACCESS_KEY || 'dealpulse_admin',
     MINIO_ROOT_PASSWORD: docEnv.MINIO_SECRET_KEY || 'LocalMinio@2026',
   },
 });

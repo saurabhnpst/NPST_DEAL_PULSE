@@ -10,6 +10,7 @@ module.exports = {
         '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.spec.json' }],
       },
       testEnvironment: 'node',
+      setupFiles: ['<rootDir>/test/internal-auth-secret.setup.js'],
     },
     {
       displayName: 'documents',
@@ -21,6 +22,19 @@ module.exports = {
         '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.spec.json' }],
       },
       testEnvironment: 'node',
+      setupFiles: ['<rootDir>/test/internal-auth-secret.setup.js'],
+    },
+    {
+      displayName: 'shared',
+      moduleFileExtensions: ['js', 'json', 'ts'],
+      rootDir: '.',
+      roots: ['<rootDir>/libs', '<rootDir>/apps/compliance-service'],
+      testRegex: '.*\\.spec\\.ts$',
+      transform: {
+        '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.spec.json' }],
+      },
+      testEnvironment: 'node',
+      setupFiles: ['<rootDir>/test/internal-auth-secret.setup.js'],
     },
     '<rootDir>/apps/lead-service/jest.config.js',
     '<rootDir>/apps/opportunity-service/jest.config.js',

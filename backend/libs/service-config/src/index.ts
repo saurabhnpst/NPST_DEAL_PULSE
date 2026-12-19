@@ -102,3 +102,10 @@ export {
   isMysqlTlsEnabled,
   type MysqlSslOptions,
 } from './mysql-ssl';
+
+export {
+  assertDatabaseRuntime,
+  resolveServiceDatabaseName,
+  DATABASE_BY_SERVICE,
+  type DatabaseServiceKey,
+} from './database-runtime';

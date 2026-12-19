@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Consolidate dealplus_documents → document_db, backup, validate, optional drop.
+ * Consolidate legacy document schema → document_db, backup, validate, optional drop.
+ * Source schema: LEGACY_DOCUMENT_DB_NAME (default is the pre–Deal Pulse MySQL catalog name).
  * Set CONSOLIDATION_ACK_MISSING_BLOBS=1 only when source keys were verified elsewhere
  * or blobs are known absent and metadata merge is still required.
  */
@@ -14,7 +15,8 @@ import {
   ListBucketsCommand,
 } from '@aws-sdk/client-s3';
 
-const SOURCE = 'dealplus_documents';
+/** Literal MySQL schema on hosts that have not yet consolidated (historic catalog identifier). */
+const SOURCE = process.env.LEGACY_DOCUMENT_DB_NAME || 'dealplus_documents';
 const TARGET = 'document_db';
 const ACK_MISSING = process.env.CONSOLIDATION_ACK_MISSING_BLOBS === '1';
 
@@ -91,7 +93,7 @@ async function backupDatabase(dbName) {
 
 async function verifyMinioKeys(keys) {
   report.minio.endpoint = `http://${process.env.MINIO_ENDPOINT || 'localhost'}:${process.env.MINIO_PORT || 9000}`;
-  report.minio.bucket = process.env.MINIO_BUCKET || 'dealplus-documents';
+  report.minio.bucket = process.env.MINIO_BUCKET || 'dealpulse-documents';
   const s3 = new S3Client({
     endpoint: report.minio.endpoint,
     region: 'us-east-1',
@@ -268,7 +270,7 @@ try {
     [SOURCE, TARGET],
   );
   report.finalSchemas = schemas.map((r) => r.SCHEMA_NAME);
-  report.steps.push({ step: 'drop:dealplus_documents', ok: true });
+  report.steps.push({ step: `drop:${SOURCE}`, ok: true });
 } catch (err) {
   report.error = err.message;
   try {

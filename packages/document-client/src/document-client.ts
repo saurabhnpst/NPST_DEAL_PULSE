@@ -93,6 +93,7 @@ export class DocumentClient {
     });
   }
 
+  /** @deprecated Files are never permanently deleted: Document Service answers 405. Use `detach`. */
   deleteDocument(
     documentId: string,
     options?: DeleteDocumentOptions,

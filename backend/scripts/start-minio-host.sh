@@ -10,6 +10,6 @@ if [[ ! -x "$BIN" ]]; then
   curl -fsSL "https://github.com/minio/minio/releases/download/${RELEASE}/minio.linux-amd64.${RELEASE}" -o "$BIN"
   chmod +x "$BIN"
 fi
-export MINIO_ROOT_USER="${MINIO_ACCESS_KEY:-dealplus_admin}"
+export MINIO_ROOT_USER="${MINIO_ACCESS_KEY:-dealpulse_admin}"
 export MINIO_ROOT_PASSWORD="${MINIO_SECRET_KEY:-LocalMinio@2026}"
 exec "$BIN" server "$DATA" --address ":${MINIO_PORT:-9000}"

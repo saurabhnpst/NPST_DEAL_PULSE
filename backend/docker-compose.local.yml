@@ -1,6 +1,6 @@
 # Local infrastructure for Document Service.
 # S3 API: LocalStack (MinIO Hub images blocked in this environment).
-# MySQL: use your existing provider (Aiven/local) — not started here.
+# MySQL: local MySQL 8.4, not started here.
 
 services:
   localstack:

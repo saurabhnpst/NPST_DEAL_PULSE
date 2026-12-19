@@ -1,5 +1,5 @@
 {
-  "name": "dealplus-backend",
+  "name": "dealpulse-backend",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -25,6 +25,7 @@
     "test:rfp": "jest --config jest.rfp.config.js && jest --config jest.rfp.integration.config.js --runInBand",
     "test:opportunities": "jest --config apps/opportunity-service/jest.config.js",
     "test:assignments": "jest --config apps/assignment-service/jest.config.js",
+    "test:gateway": "jest --config apps/api-gateway/jest.config.js",
     "build:leads": "nest build lead-service",
     "build:rfp": "nest build rfp-service",
     "typeorm": "typeorm-ts-node-commonjs -d apps/approval-service/src/database/data-source.ts",
@@ -47,6 +48,9 @@
     "opp:migrate:revert": "node node_modules/typeorm/cli-ts-node-commonjs.js migration:revert -d apps/opportunity-service/src/database/data-source.ts",
     "opp:migrate:show": "node node_modules/typeorm/cli-ts-node-commonjs.js migration:show -d apps/opportunity-service/src/database/data-source.ts",
     "asg:migrate": "node node_modules/typeorm/cli-ts-node-commonjs.js migration:run -d apps/assignment-service/src/database/data-source.ts",
+    "migration:compliance:show": "node node_modules/typeorm/cli-ts-node-commonjs.js migration:show -d apps/compliance-service/src/database/data-source.ts",
+    "migration:compliance:run": "node node_modules/typeorm/cli-ts-node-commonjs.js migration:run -d apps/compliance-service/src/database/data-source.ts",
+    "migration:compliance:revert": "node node_modules/typeorm/cli-ts-node-commonjs.js migration:revert -d apps/compliance-service/src/database/data-source.ts",
     "asg:migrate:revert": "node node_modules/typeorm/cli-ts-node-commonjs.js migration:revert -d apps/assignment-service/src/database/data-source.ts",
     "asg:migrate:show": "node node_modules/typeorm/cli-ts-node-commonjs.js migration:show -d apps/assignment-service/src/database/data-source.ts",
     "infra:up": "docker compose -f docker-compose.local.yml up -d",
@@ -61,7 +65,8 @@
     "stop:all": "node scripts/stop-all.mjs",
     "smoke:gateway": "node scripts/phase1-smoke.mjs",
     "smoke:phase3": "node scripts/phase3-smoke.mjs",
-    "seed:compliance": "node scripts/seed-compliance-standard.mjs"
+    "seed:compliance": "node scripts/seed-compliance-standard.mjs",
+    "seed:tech-leads": "node scripts/seed-tech-leads.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1172.0",
