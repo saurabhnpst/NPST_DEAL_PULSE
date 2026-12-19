@@ -64,9 +64,9 @@ export default function LeadFields({ v, set, readOnly, existing, ai = {}, onPick
         ) : null}>
         <div className="grid3">
           <Select label="Salutation" none value={v.salutation} ai={ai.salutation} onChange={f('salutation')} options={SALUTATIONS} disabled={dis} />
-          <Input label="First Name" value={v.firstName} ai={ai.firstName} onChange={f('firstName')} readOnly={dis} />
+          <Input label="First Name" required value={v.firstName} error={err('firstName')} ai={ai.firstName} onChange={f('firstName')} readOnly={dis} />
           <Input label="Middle Name" value={v.middleName} ai={ai.middleName} onChange={f('middleName')} readOnly={dis} />
-          <Input label="Last Name" required value={v.lastName} error={err('lastName')} ai={ai.lastName} onChange={f('lastName')} readOnly={dis} />
+          <Input label="Last Name" value={v.lastName} ai={ai.lastName} onChange={f('lastName')} readOnly={dis} />
           <Input label="Suffix" value={v.suffix} ai={ai.suffix} onChange={f('suffix')} readOnly={dis} />
           <Input label="Company" required value={v.company} error={err('company')} ai={ai.company} onChange={f('company')} readOnly={dis} note={note('Becomes the Account and Opportunity name')} />
           <Input label="Designation" value={v.designation} ai={ai.designation} onChange={f('designation')} readOnly={dis} />

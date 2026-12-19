@@ -9,7 +9,7 @@ import { Badge, ReadOnlyNote } from '../components/ui.jsx';
 export default function Decisions() {
   const { user, can, readOnly } = useAuth();
   const { state } = useStore();
-  const { reloadWorkflow } = useBusinessData();
+  const { reloadWorkflow, workflowError } = useBusinessData();
   const [err, setErr] = useState('');
   // first valid decision wins (backend returns 409 if someone already decided)
   const record = async (v) => {
@@ -30,6 +30,12 @@ export default function Decisions() {
         <p className="sub">Sales recommends Yes or No; the P&amp;L Head records Proceed or Reject. Every decision keeps its owner and time.</p>
       </div>
       {readOnly && <ReadOnlyNote />}
+      {workflowError && (
+        <p className="banner s13" role="status">
+          {workflowError.message} This queue may be incomplete.
+          <button type="button" className="btn sm" style={{ marginLeft: 8 }} onClick={reloadWorkflow}>Retry</button>
+        </p>
+      )}
       <div className="split">
         <section aria-label="Queue" className="col gap8">
           <div className="s12 w600 muted" style={{ textTransform: 'uppercase', letterSpacing: '.06em' }}>Awaiting · {items.filter((d) => !d.done).length} · Decided · {items.filter((d) => d.done).length}</div>

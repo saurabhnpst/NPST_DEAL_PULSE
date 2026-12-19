@@ -1,10 +1,11 @@
 import { useNavigate } from '../router.jsx';
 import { useAuth } from '../store/Auth.jsx';
-import { useStore, dealValue, toCr, weighted } from '../store/Store.jsx';
+import { useStore, dealValue, toCr, weighted, wonValue } from '../store/Store.jsx';
 import { OPEN_STAGES } from '../data/defaults.js';
 import { useBusinessData } from '../store/BusinessData.jsx';
 import { LoadingPanel, ErrorPanel } from '../components/AsyncState.jsx';
 import { Badge, Kpi } from '../components/ui.jsx';
+import { openRequest } from '../lib/reevaluation.ts';
 
 function greeting() {
   const h = new Date().getHours();
@@ -14,9 +15,9 @@ function greeting() {
 export default function Dashboard() {
   const { vertical, user } = useAuth();
   const { state } = useStore();
-  const { leadsLoading, leadsError, oppsLoading, oppsError, rfpsLoading, approvalsLoading, reloadAll } = useBusinessData();
+  const { leadsLoading, leadsError, oppsLoading, oppsError, rfpsLoading, approvalsLoading, approvalsError, workflowError, reloadAll } = useBusinessData();
   const nav = useNavigate();
-  const { leads, opportunities: opps, synopses, rfps, apiApprovals, decisions, compliance, evaluations } = state;
+  const { leads, opportunities: opps, synopses, rfps, apiApprovals, decisions, compliance, evaluations, presalesHandoffs, returnedHandoffs } = state;
   const teamOwners = Array.from(new Set(opps.map((o) => o.owner).filter((n) => n && n !== '—')));
 
   const open = opps.filter((o) => OPEN_STAGES.includes(o.stage));
@@ -52,7 +53,8 @@ export default function Dashboard() {
       { label: 'My open leads', value: openLeads.filter((l) => l.owner === user.name).length, sub: `${openLeads.length} in the team`, to: '/leads' },
       { label: 'My open opportunities', value: mineOpen.length, sub: `₹${toCr(mineOpen.reduce((a, o) => a + dealValue(o), 0))} Cr pipeline`, to: '/opportunities' },
       { label: 'Awaiting P&L Head', value: myDec.filter((d) => !d.done).length, sub: 'Recommendations sent', to: '/opportunities' },
-      { label: 'Closed won', value: won.length, sub: `₹${toCr(won.reduce((a, o) => a + dealValue(o), 0))} Cr`, to: '/post-po' }
+      { label: 'Closed won', value: won.length, sub: `₹${toCr(won.reduce((a, o) => a + wonValue(o), 0))} Cr`, to: '/opportunities' },
+      { label: 'PO received', value: opps.filter((o) => o.poReceived === 'Yes').length, sub: 'Closed Won = PO received', to: '/post-po' },
     ];
     todo = [
       ...myDec.filter((d) => d.done).map((d) => ({ kind: d.done.v, t: `P&L Head said ${d.done.v}: ${oppName(d.oppId)}`, s: d.done.note && d.done.note !== '—' ? d.done.note : d.done.at, to: `/opportunities/${d.oppId}`, tone: d.done.v === 'Proceed' ? 'green' : 'red' })),
@@ -61,9 +63,20 @@ export default function Dashboard() {
       ...leads.filter((l) => l.owner === user.name && l.approval === 'pending' && !toApprove.includes(l)).map((l) => ({ kind: 'Lead', t: `Waiting for approval: ${l.company}`, s: 'Submitted for approval', to: `/leads/${l.id}`, tone: 'blue' })),
       ...leads.filter((l) => l.owner === user.name && l.approval === 'none' && latestAppr(l.id)?.status === 'CHANGES_REQUESTED').map((l) => ({ kind: 'Lead', t: `More work needed: ${l.company}`, s: 'See the Approval tab, update and resubmit', to: `/leads/${l.id}`, tone: 'amber' })),
       ...leads.filter((l) => l.owner === user.name && l.approval === 'rejected').map((l) => ({ kind: 'Lead', t: `Lead rejected: ${l.company}`, s: l.disqualRemark || 'Closed at approval', to: `/leads/${l.id}`, tone: 'red' })),
-      ...onHold.filter((o) => o.owner === user.name).map((o) => ({ kind: 'On hold', t: `Define fallback: ${o.name}`, s: o.holdReason ? `On hold · ${o.holdReason}` : 'On hold', to: `/opportunities/${o.id}`, tone: 'amber' })),
+      ...onHold.filter((o) => o.owner === user.name).map((o) => (openRequest(o.fallbacks)
+        ? { kind: 'Waiting', t: `Re-evaluation with P&L Head: ${o.name}`, s: 'Waiting for approval to reopen', to: `/opportunities/${o.id}`, tone: 'blue' }
+        : { kind: 'On hold', t: `Close or request re-evaluation: ${o.name}`, s: o.holdReason ? `On hold · ${o.holdReason}` : 'On hold', to: `/opportunities/${o.id}`, tone: 'amber' })),
       ...leads.filter((l) => l.owner === user.name && l.approval === 'approved' && l.status === 'Qualified' && !l.oppId && l.rfp && !synopses.some((x) => x.leadId === l.id)).map((l) => ({ kind: 'Lead', t: `Approved — write synopsis: ${l.company}`, s: `${l.firstName} ${l.lastName}`, to: `/leads/${l.id}`, tone: 'green' })),
-      ...synopses.filter((s) => s.status === 'Returned').map((s) => ({ kind: 'Synopsis', t: `Fix returned synopsis: ${s.name}`, s: s.account, to: '/rfp', tone: 'red' }))
+      ...synopses.filter((s) => s.status === 'Returned').map((s) => ({ kind: 'Synopsis', t: `Fix returned synopsis: ${s.name}`, s: s.account, to: '/rfp', tone: 'red' })),
+      ...(returnedHandoffs || [])
+        .filter((h) => h.status === 'RETURNED' && String(h.requestedByUserId) === String(user.id))
+        .map((h) => ({
+          kind: 'Handoff',
+          t: `Resubmit returned handoff: ${h.title}`,
+          s: h.returnNote || 'Pre-Sales returned this for more work',
+          to: h.opportunityId ? `/opportunities/${h.opportunityId}` : '/opportunities',
+          tone: 'red',
+        })),
     ];
   } else if (k === 'pl') {
     // P&L Head: approvals and decisions
@@ -78,26 +91,36 @@ export default function Dashboard() {
     todo = [
       ...pendingDec.map((d) => ({ kind: 'Decision', t: `Proceed or reject: ${oppName(d.oppId)}`, s: `${d.val} · Sales says ${d.rec}`, to: '/decisions', tone: 'amber' })),
       ...leadAppr.map((l) => ({ kind: 'Approval', t: `Approve lead: ${l.company}`, s: `${l.firstName} ${l.lastName} · by ${l.owner}`, to: `/leads/${l.id}`, tone: 'amber' })),
-      ...onHold.map((o) => ({ kind: 'On hold', t: `Fallback / reopen: ${o.name}`, s: `${o.account}${o.holdReason ? ' · ' + o.holdReason : ''}`, to: `/opportunities/${o.id}`, tone: 'amber' }))
+      ...onHold.map((o) => ({ kind: openRequest(o.fallbacks) ? 'Re-evaluation' : 'On hold', t: `${openRequest(o.fallbacks) ? 'Reopen or decline' : 'Fallback plan'}: ${o.name}`, s: `${o.account}${o.holdReason ? ' · ' + o.holdReason : ''}`, to: `/opportunities/${o.id}`, tone: 'amber' }))
     ];
   } else if (k === 'solution') {
     const subm = synopses.filter((s) => s.status === 'Submitted');
     const pend = compliance.filter((c) => c.rev === 'Pending');
     const active = evaluations.filter((e) => !['Accepted', 'Rejected'].includes(e.status));
+    const handoffQueue = (presalesHandoffs || []).filter((h) => h.status === 'REQUESTED');
     kpis = [
       { label: 'Synopses awaiting you', value: subm.length, sub: 'Accept to create the opportunity', to: '/rfp' },
+      { label: 'Handoffs to accept', value: handoffQueue.length, sub: 'Sales → Pre-Sales / Solution', to: '/opportunities' },
       { label: 'Compliance to review', value: pend.length, sub: `of ${compliance.length} lines`, to: '/compliance' },
       { label: 'Active evaluations', value: active.length, sub: 'Demos, PoCs, pilots', to: '/pre-po' },
-      { label: 'Open opportunities', value: open.length, sub: `₹${toCr(pipeline)} Cr pipeline`, to: '/opportunities' }
     ];
     todo = [
       ...subm.map((s) => ({ kind: 'Synopsis', t: `Review synopsis: ${s.name}`, s: `${s.account} · bid due ${s.due}`, to: '/rfp', tone: 'blue' })),
+      ...handoffQueue.map((h) => ({
+        kind: 'Handoff',
+        t: `Accept handoff: ${h.title}`,
+        s: h.opportunityId ? oppName(h.opportunityId) : 'Open opportunity for technical assignment',
+        to: h.opportunityId ? `/opportunities/${h.opportunityId}` : '/opportunities',
+        tone: 'amber',
+      })),
       ...active.slice(0, 4).map((e) => ({ kind: e.type, t: `${e.name}: ${e.next}`, s: oppName(e.oppId), to: '/pre-po', tone: 'gray' })),
-      ...(pend.length ? [{ kind: 'Compliance', t: `${pend.length} items waiting for expert review`, s: 'Open compliance workspace', to: '/compliance', tone: 'amber' }] : [])
+      ...(pend.length ? [{ kind: 'Compliance', t: `${pend.length} items waiting for expert review`, s: 'Open compliance workspace', to: '/compliance', tone: 'amber' }] : []),
     ];
   }
 
   const loading = (leadsLoading || oppsLoading) && !leads.length && !opps.length;
+  // only users with an approval identity can read lead approvals; for others a refusal is expected
+  const queueError = workflowError || (user.approvalActorId && approvalsError ? new Error('Could not load lead approvals.') : null);
   const fatal = (leadsError || oppsError) && !leads.length && !opps.length;
   if (loading) return <LoadingPanel label="Loading dashboard…" />;
   if (fatal) {
@@ -112,9 +135,9 @@ export default function Dashboard() {
 
   return (
     <>
-      {(leadsError || oppsError) && (
+      {(leadsError || oppsError || queueError) && (
         <p className="banner s13" role="status">
-          Some dashboard figures may be incomplete.
+          Some dashboard figures and to-dos may be incomplete. {queueError?.message}
           <button type="button" className="btn sm" style={{ marginLeft: 8 }} onClick={reloadAll}>Retry</button>
         </p>
       )}
@@ -173,7 +196,7 @@ export default function Dashboard() {
                         <td className="mono">{mine.length}</td>
                         <td className="mono">₹{toCr(mine.reduce((a, o) => a + dealValue(o), 0))} Cr</td>
                         <td className="mono">₹{toCr(mine.reduce((a, o) => a + weighted(o), 0))} Cr</td>
-                        <td className="mono">₹{toCr(won.filter((o) => o.owner === n).reduce((a, o) => a + dealValue(o), 0))} Cr</td>
+                        <td className="mono">₹{toCr(won.filter((o) => o.owner === n).reduce((a, o) => a + wonValue(o), 0))} Cr</td>
                       </tr>
                     );
                   })}

@@ -1,11 +1,7 @@
-import { clearCsrfToken, setCsrfToken, getCsrfToken } from '../api/apiClient.js';
-
-const AUTH_BASE = import.meta.env.VITE_AUTH_BASE_URL ?? '';
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3010/api/v1';
+import { clearCsrfToken, getCsrfToken, resolveAuthOrigin, setCsrfToken } from '../api/apiClient.js';
 
 function authOrigin() {
-  if (AUTH_BASE) return AUTH_BASE.replace(/\/$/, '');
-  return API_BASE.replace(/\/api\/v1\/?$/, '');
+  return resolveAuthOrigin();
 }
 
 export async function login(username, password, returnUrl) {

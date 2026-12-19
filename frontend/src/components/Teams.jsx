@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore, stamp } from '../store/Store.jsx';
 import { useAuth } from '../store/Auth.jsx';
+import { formatTimeIST } from '../lib/istDateTime.js';
 
 // SIMULATED Microsoft Teams messages.
 // In production this would post through the Microsoft Graph API (chat message / activity feed notification).
@@ -17,7 +18,7 @@ export function TeamsIcon({ size = 16 }) {
   );
 }
 
-const time = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+const time = () => formatTimeIST(new Date());
 
 /**
  * Returns send(to, text, opts) → the message record.
@@ -28,7 +29,7 @@ export function useTeams() {
   const { dispatch } = useStore();
   const { user } = useAuth();
   return (to, text, opts = {}) => {
-    const msg = { id: 'T' + Date.now() + Math.random().toString(36).slice(2, 6), to, text, by: user?.name || 'DealPulse', at: stamp(), time: time(), fresh: true, ...opts };
+    const msg = { id: 'T' + Date.now() + Math.random().toString(36).slice(2, 6), to, text, by: user?.name || 'Deal Pulse', at: stamp(), time: time(), fresh: true, ...opts };
     dispatch({ type: 'TEAMS_SEND', msg });
     return msg;
   };

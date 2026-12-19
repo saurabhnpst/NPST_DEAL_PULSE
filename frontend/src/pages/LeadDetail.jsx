@@ -7,11 +7,14 @@ import { apiLeadToUi, uiLeadToApi } from '../mappers/leadMapper.js';
 import { useBusinessData } from '../store/BusinessData.jsx';
 import { LoadingPanel, ErrorPanel } from '../components/AsyncState.jsx';
 import { Badge, ReadOnlyNote, Tabs, Timeline, Toast } from '../components/ui.jsx';
+import { formatDateTimeIST } from '../lib/istDateTime.js';
 import LeadFields from '../components/LeadFields.jsx';
 import { validateLead, errorCount } from '../data/validators.js';
 import { DISQUALIFICATION_REASONS } from '../data/defaults.js';
 import { useTeams, TeamsBadge } from '../components/Teams.jsx';
 import { approvalService } from '../services/approvalService.js';
+import { listDocuments } from '../services/opportunityService.js';
+import { documentDownloadUrl } from '../services/documentService.js';
 
 // Lead stages per “Lead Information.docx”: 1 New · 2 Working · 3 Unqualified · 4 Nurturing · 5 Qualified
 const ORDER = ['New', 'Working', 'Unqualified', 'Nurturing', 'Qualified'];
@@ -21,7 +24,7 @@ const REWORK_POINTS = ['Confirm budget', 'Identify decision maker', 'Clarify req
 const APPROVAL_UI = { PENDING: 'pending', PENDING_PNL_HEAD: 'pending', PENDING_SALES_MANAGER: 'pending', APPROVED: 'approved', REJECTED: 'rejected', CHANGES_REQUESTED: 'rework' };
 const EVENT_LABEL = { SUBMITTED: 'Submitted', APPROVER_SELECTED: 'Approver selected', REASSIGNED: 'Reassigned', APPROVED: 'Approved', CHANGES_REQUESTED: 'More work needed', REJECTED: 'Rejected' };
 const ROLE_LABEL = { sales: 'Sales Manager', pl_head: 'P&L Head', presales: 'Pre-Sales', admin: 'Admin' };
-const at = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
+const at = (iso) => (iso ? formatDateTimeIST(iso) : '');
 const TITLES = { nurture: 'Move to Nurturing', unq: 'Mark as Unqualified', reopen: 'Reopen lead', submit: 'Submit for approval' };
 
 export default function LeadDetail() {
@@ -51,7 +54,7 @@ export default function LeadDetail() {
   }, [id, lead, dispatch, state.leads, userName]);
 
   // Approval requests (approval-service) and lead history (lead-service) for this lead
-  const [appr, setAppr] = useState({ latest: null, events: [] });
+  const [appr, setAppr] = useState({ latest: null, events: [], count: 0, loaded: false });
   const [history, setHistory] = useState([]);
   const loadApproval = useCallback(async () => {
     if (!id || !user?.approvalActorId) return;
@@ -59,9 +62,9 @@ export default function LeadDetail() {
       const list = (await approvalService.forLead(id)) || [];
       const latest = [...list].sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt)))[0] || null;
       const events = (await Promise.all(list.map((r) => approvalService.history(r.id).catch(() => [])))).flat();
-      setAppr({ latest, events: events.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))) });
+      setAppr({ latest, events: events.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))), count: list.length, loaded: true });
     } catch {
-      setAppr({ latest: null, events: [] });
+      setAppr({ latest: null, events: [], count: 0, loaded: false });
     }
   }, [id, user?.approvalActorId]);
   const loadHistory = useCallback(async () => {
@@ -108,10 +111,19 @@ export default function LeadDetail() {
   }
   if (!lead) return <div className="panel empty"><h1 className="h1">Lead not found</h1><p className="muted s14">No lead with this ID in the API.</p><Link to="/leads">Back to leads</Link></div>;
 
-  const editable = can.createLead && !lead.oppId && lead.approval !== 'rejected';
+  const salesCan = can.createLead && !lead.oppId && lead.approval !== 'rejected';
+  // Only the Sales user who owns the lead, or an admin, edits it (the server enforces it).
+  const ownsLead = !!lead.ownerId && String(lead.ownerId) === String(user.id);
+  const editable = salesCan && (ownsLead || user.isAdmin);
   const status = lead.status;
   const latest = appr.latest;
-  const approval = (latest && APPROVAL_UI[latest.status]) || lead.approval || 'none';
+  // Lead marked pending but approval-service has no request for it (the submit failed half-way): let Sales resubmit.
+  const orphanPending = appr.loaded && !latest && lead.approval === 'pending';
+  const approval = orphanPending ? 'none' : (latest && APPROVAL_UI[latest.status]) || lead.approval || 'none';
+  // Decision recorded in approval-service but the lead update failed: the decider can retry it (the call is idempotent).
+  const outOfSync = !!latest && APPROVAL_UI[latest.status] !== 'pending' && lead.approval === 'pending';
+  const myDecision = outOfSync ? appr.events.find((e) => e.type === latest.status && e.actorId === user.approvalActorId) : null;
+  const statusLocked = approval === 'pending' || approval === 'approved' || lead.approval === 'pending';
   const approved = approval === 'approved';
   const ready = status === 'Qualified' && approved && !lead.oppId;
   const hasNeed = lead.need === 'Yes';
@@ -130,7 +142,7 @@ export default function LeadDetail() {
   const refresh = async () => { await reloadLeads?.(); await Promise.all([loadApproval(), loadHistory(), reloadApprovals?.()]); };
 
   const request = (to) => {
-    if (!editable || to === status || to === 'Qualified') return;
+    if (!editable || statusLocked || to === status || to === 'Qualified') return;
     if (to === 'Nurturing') return setAsk({ k: 'nurture', to });
     if (to === 'Unqualified') return setAsk({ k: 'unq', to });
     if (status === 'Unqualified') return setAsk({ k: 'reopen', to });
@@ -153,7 +165,8 @@ export default function LeadDetail() {
     await approvalService.submit({
       leadId: id, creatorId: user.approvalActorId, creatorRole: 'SALES_MANAGER',
       productVertical: lead.recordType === 'PPAS' ? 'EVOK' : 'TSP', teamId: 'default', territoryId: 'default',
-      idempotencyKey: `submit-${id}-${Date.now()}`, nextApproverId: bant.approverId,
+      // stable per submission attempt: a retry of the same submit is de-duplicated by approval-service
+      idempotencyKey: `submit-${id}-${appr.count + 1}`, nextApproverId: bant.approverId,
     });
     if (approver) teams(approver.name, `Lead approval needed: ${lead.company} (${lead.firstName} ${lead.lastName}) — submitted by ${user.name}.${askNote ? ' “' + askNote + '”' : ''}`, { kind: 'Approval', ctx: lead.id, link: '/leads/' + lead.id });
     await refresh();
@@ -193,9 +206,36 @@ export default function LeadDetail() {
     }
     if (lead.ownerId !== user.id) teams(lead.owner, `Your lead ${lead.company} was ${label.toLowerCase()} by ${user.name}${text ? ' — “' + text + '”' : ''}.`, { kind: 'Approval', ctx: lead.id, link: '/leads/' + lead.id });
     await refresh();
-    if (dec.mode === 'approve') await reloadOpportunities?.();
+    if (dec.mode === 'approve') {
+      await reloadOpportunities?.();
+      try {
+        const row = await leadService.get(id);
+        const ui = apiLeadToUi(row, userName);
+        if (ui.oppId) {
+          setToast(`${label} · opportunity ${ui.oppId} created`);
+          nav('/opportunities/' + ui.oppId);
+          setDec({ mode: null, comment: '', reason: '' });
+          return;
+        }
+      } catch {
+        /* stay on lead */
+      }
+    }
     setToast(`${label} · lead updated`);
     setDec({ mode: null, comment: '', reason: '' });
+  };
+
+  const retrySync = async () => {
+    try {
+      if (latest.status === 'APPROVED') await approvalService.approve(latest.id, myDecision.comment ? { comment: myDecision.comment } : {});
+      else if (latest.status === 'CHANGES_REQUESTED') await approvalService.requestChanges(latest.id, { comment: myDecision.comment || myDecision.reason || 'More work needed' });
+      else await approvalService.reject(latest.id, { reason: myDecision.reason || myDecision.comment || 'Rejected' });
+      await refresh();
+      await reloadOpportunities?.();
+      setToast('Lead updated');
+    } catch (e) {
+      setToast(e?.message || 'Lead update failed — try again');
+    }
   };
 
   const saveDetails = async () => {
@@ -230,7 +270,7 @@ export default function LeadDetail() {
         </div>
         <div className="row wrap gap8">
           {canSubmit && <button className="btn-p" onClick={openSubmit}>{approval === 'rework' ? 'Resubmit for approval' : 'Submit for approval'}</button>}
-          {editable && lead.rfp && <button className="btn-p" disabled={!ready} title={ready ? '' : 'Needs P&L Head approval (status Qualified) first'} onClick={() => nav('/rfp?lead=' + lead.id)}>Write synopsis</button>}
+          {salesCan && lead.rfp && <button className="btn-p" disabled={!ready} title={ready ? '' : 'Needs P&L Head approval (status Qualified) first'} onClick={() => nav('/rfp?lead=' + lead.id)}>Write synopsis</button>}
           {lead.oppId && <Link className="btn-p" to={'/opportunities/' + lead.oppId}>Open opportunity</Link>}
         </div>
       </div>
@@ -245,7 +285,7 @@ export default function LeadDetail() {
             return <button key={s} className={cur ? 'cur' : done ? 'done' : locked ? 'locked' : ''} aria-current={cur ? 'step' : undefined} onClick={() => request(s)}>{done ? '✓ ' : ''}{ORDER.indexOf(s) + 1} · {s}{locked && !cur ? ' (via approval)' : ''}</button>;
           })}
         </div>
-        {editable && nextOf[status] && <button className="btn-p" onClick={() => request(nextOf[status])}>Mark status as complete</button>}
+        {editable && !statusLocked && nextOf[status] && <button className="btn-p" onClick={() => request(nextOf[status])}>Mark status as complete</button>}
       </div>
       <p className="muted s13" style={{ margin: 0 }}>{help}</p>
 
@@ -284,7 +324,7 @@ export default function LeadDetail() {
         </section>
       )}
 
-      <Tabs label="Lead sections" tabs={['Details', 'Approval', 'History']} value={tab} onChange={setTab} />
+      <Tabs label="Lead sections" tabs={['Details', 'Approval', 'Documents', 'History']} value={tab} onChange={setTab} />
 
       {tab === 'Details' && form && (
         <div className="col gap10" style={{ maxWidth: 1180 }}>
@@ -344,6 +384,12 @@ export default function LeadDetail() {
             </div>
           )}
           {approval === 'pending' && !iAmApprover && <p className="warn">Waiting for {waitingOn} to decide.</p>}
+          {outOfSync && (
+            <div className="warn row between wrap gap8">
+              <span>The decision ({latest.status.replace(/_/g, ' ').toLowerCase()}) is recorded, but the lead was not updated yet.</span>
+              {myDecision && <button className="btn-p" onClick={retrySync}>Retry updating the lead</button>}
+            </div>
+          )}
           {approval === 'rework' && <div className="warn row between wrap gap8"><span>Sent back for more work. Update the lead details, then resubmit.</span>{canSubmit && <button className="btn-p" onClick={openSubmit}>Resubmit for approval</button>}</div>}
           {appr.events.length > 0 && (
             <div className="col gap8">
@@ -365,10 +411,41 @@ export default function LeadDetail() {
         </section>
       )}
 
+      {tab === 'Documents' && <LeadDocuments leadId={lead.id} />}
+
       {tab === 'History' && <section className="panel" style={{ maxWidth: 900 }}><Timeline items={history} /></section>}
 
       <Toast msg={toast} />
     </>
   );
 
+}
+
+/**
+ * Read-only list of every document linked to the lead (RFP files and attachments),
+ * downloadable by anyone who can open the lead. Uploads happen on the RFP / opportunity.
+ */
+function LeadDocuments({ leadId }) {
+  const [state, setState] = useState({ loading: true, error: '', files: [] });
+  useEffect(() => {
+    let live = true;
+    setState({ loading: true, error: '', files: [] });
+    listDocuments('LEAD', leadId)
+      .then((files) => live && setState({ loading: false, error: '', files }))
+      .catch((e) => live && setState({ loading: false, error: e?.message || 'Could not load documents', files: [] }));
+    return () => { live = false; };
+  }, [leadId]);
+  const empty = state.loading ? 'Loading…' : state.error ? `Could not load documents: ${state.error}` : 'No documents linked to this lead yet.';
+  return (
+    <section className="panel col gap10" style={{ maxWidth: 900 }}>
+      <h2 className="h2">Documents</h2>
+      <div className="tablewrap"><table>
+        <thead><tr><th>File</th><th>Type</th><th>Version</th><th>Linked</th></tr></thead>
+        <tbody>
+          {state.files.map((f) => <tr key={f.id}><td><a className="w500" style={{ color: '#214C98' }} href={documentDownloadUrl(f.id)} target="_blank" rel="noreferrer">{f.n}</a></td><td>{f.t}</td><td>{f.v}</td><td className="s13 muted">{f.u}</td></tr>)}
+          {state.files.length === 0 && <tr><td colSpan={4} className={state.error ? 'err' : 'muted'} style={{ textAlign: 'center', padding: 24 }}>{empty}</td></tr>}
+        </tbody>
+      </table></div>
+    </section>
+  );
 }

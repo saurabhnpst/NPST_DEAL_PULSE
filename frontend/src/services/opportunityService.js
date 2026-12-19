@@ -1,7 +1,15 @@
-import { apiFetch, apiUpload } from '../api/apiClient.js';
+import { apiFetch } from '../api/apiClient.js';
 import { endpoints } from '../api/endpoints.js';
-import { unwrapApiBody } from '../api/unwrap.js';
+import { unwrapApiBody, unwrapPaginated } from '../api/unwrap.js';
+import {
+  attachDocument,
+  documentDownloadUrl,
+  listEntityDocuments,
+  uploadAndAttach,
+  uploadFile,
+} from './documentService.js';
 import { apiOpportunityToUi, uiOpportunityToPatch, uiProductsChanged, uiProducts } from '../mappers/opportunityMapper.js';
+import { formatDateOnlyDisplay, formatDateTimeIST } from '../lib/istDateTime.js';
 
 async function call(path, init) {
   const body = await apiFetch(path, init);
@@ -26,6 +34,9 @@ export const opportunityService = {
   closeNoBid: (id, body) => post(`${o(id)}/close-no-bid`, body),
   reopen: (id, body) => post(`${o(id)}/reopen`, body),
   fallback: (id, body) => patchReq(`${o(id)}/fallback`, body),
+  requestReevaluation: (id, reason) => post(`${o(id)}/reevaluation/request`, { reason }),
+  declineReevaluation: (id, comment) => post(`${o(id)}/reevaluation/decline`, { comment }),
+  tagPresales: (id, presalesUserId) => patchReq(`${o(id)}/contributors/presales-owner`, { presalesUserId: Number(presalesUserId) }),
   activity: (id, body) => post(`${o(id)}/activities`, body),
   poReceipt: (id, body) => post(`${o(id)}/po-receipt`, body),
 };
@@ -35,9 +46,9 @@ export async function listAllOpportunities() {
   const all = [];
   for (let page = 1; page < 50; page += 1) {
     const body = await apiFetch(`${endpoints.opportunities}?limit=100&page=${page}`);
-    const rows = unwrapApiBody(body) || [];
-    all.push(...rows);
-    if (!body?.meta || page >= body.meta.totalPages) break;
+    const { items, meta } = unwrapPaginated(body);
+    all.push(...items);
+    if (!meta?.totalPages || page >= meta.totalPages) break;
   }
   return all;
 }
@@ -51,7 +62,7 @@ export async function loadOpportunity(id, userName) {
   ]);
   const ui = apiOpportunityToUi(row, userName);
   if (com) Object.assign(ui, { lines: com.lines || [], versions: com.versions?.length ? com.versions : ['Initial'], licence: com.licence ?? '', milestones: com.milestones ?? '', amcTerm: com.amcTerm ?? '' });
-  ui.history = (hist || []).map((h) => ({ t: h.t, m: `${String(h.m).replace(/^User (\d+)$/, (_, uid) => userName(uid))} · ${new Date(h.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}` }));
+  ui.history = (hist || []).map((h) => ({ t: h.t, m: `${String(h.m).replace(/^User (\d+)$/, (_, uid) => userName(uid))} · ${formatDateTimeIST(h.at)}` }));
   ui.files = await listDocuments('OPPORTUNITY', ui.id).catch(() => []);
   return ui;
 }
@@ -60,52 +71,45 @@ export async function loadOpportunity(id, userName) {
  * Save a page change (`patch(p, note)` in the v14 pages) to the right endpoints:
  * fields → PATCH, products → PUT products, commercials → commercials, PO → po-receipt, note → activity log.
  */
+// Whole lists are sent with the copy this page loaded; the server refuses the save (409) if someone changed them since.
+const LIST_FIELDS = { tasks: 'stageTasks', people: 'dealTeam', reviews: 'reviews' };
+
 export async function saveOpportunityPatch(opp, p, note, userIdByName) {
   const id = opp._apiId || opp.id;
   const body = uiOpportunityToPatch(p, userIdByName);
+  const expected = Object.fromEntries(Object.entries(LIST_FIELDS).filter(([k]) => k in p).map(([k, apiKey]) => [apiKey, opp[k] || []]));
+  if (Object.keys(expected).length) body.expected = expected;
   if (Object.keys(body).length) await opportunityService.patch(id, body);
   if (uiProductsChanged(opp, p)) await call(`${o(id)}/products`, { method: 'PUT', body: JSON.stringify({ products: uiProducts({ ...opp, ...p }) }) });
   if (p.versions && p.versions.length > (opp.versions || []).length) {
-    if (p.lines) await patchReq(`${o(id)}/commercials`, { lines: opp.lines });
+    // p.lines already has the new price column; sending it keeps any unsaved price edits in the snapshot
+    if (p.lines) await patchReq(`${o(id)}/commercials`, { lines: p.lines });
     await post(`${o(id)}/commercials/versions`, { versionLabel: p.versions[p.versions.length - 1] });
   } else if (p.lines || 'licence' in p || 'milestones' in p || 'amcTerm' in p) {
     const c = {};
     for (const k of ['lines', 'licence', 'milestones', 'amcTerm']) if (k in p) c[k] = p[k];
     await patchReq(`${o(id)}/commercials`, c);
   }
-  if (p.poNumber) await post(`${o(id)}/po-receipt`, { poNumber: p.poNumber, poDate: p.poDate, ...(p.poValue !== '' && p.poValue != null ? { poValue: Number(p.poValue) } : {}) });
+  // PO number only — PO date / value / received are recorded by close-won (Closed Won is coupled with PO receipt)
+  if (p.poNumber) await post(`${o(id)}/po-receipt`, { poNumber: p.poNumber });
   if (note) await opportunityService.activity(id, { activityKind: 'System', summary: note.slice(0, 500) });
 }
 
 // ---------- documents (document-service) ----------
 export async function listDocuments(entityType, entityId) {
-  const body = await apiFetch(`/entity-documents?entityType=${entityType}&entityId=${encodeURIComponent(entityId)}&limit=100`);
-  return (body?.items || []).map((it) => ({
+  const items = await listEntityDocuments(entityType, entityId);
+  return items.map((it) => ({
     id: it.document.id,
     n: it.document.originalName,
     t: it.relationshipType,
     v: 'v' + (it.document.currentVersionNumber || 1),
-    u: new Date(it.attachedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+    u: formatDateTimeIST(it.attachedAt),
   }));
 }
 
 /** Upload a file and attach it to an entity (same file content is reused, not stored twice). */
 export async function uploadDocument(file, entityType, entityId, relationshipType) {
-  const fd = new FormData();
-  fd.append('file', file);
-  let documentId;
-  try {
-    documentId = (await apiUpload(endpoints.uploads, fd)).documentId;
-  } catch (e) {
-    documentId = e?.status === 409 ? e.details?.documentId : undefined;
-    if (!documentId) throw e;
-  }
-  await apiFetch(`/documents/${documentId}/attachments`, {
-    method: 'POST',
-    body: JSON.stringify({ entityType, entityId, relationshipType: String(relationshipType || 'ATTACHMENT').slice(0, 50) }),
-  });
-  return documentId;
+  return uploadAndAttach(file, entityType, entityId, relationshipType);
 }
 
-export const documentDownloadUrl = (documentId) =>
-  `${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3010/api/v1'}/documents/${documentId}/download`;
+export { documentDownloadUrl, uploadFile, attachDocument };

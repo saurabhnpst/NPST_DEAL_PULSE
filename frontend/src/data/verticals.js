@@ -1,4 +1,4 @@
-// Development-only vertical permissions until Command Module registers DealPlus roles.
+// Development-only vertical permissions until Command Module registers DealPulse roles.
 // Vertical switch affects navigation and `can` flags — not production IAM.
 
 export const VERTICALS = {
@@ -8,13 +8,13 @@ export const VERTICALS = {
     blurb: 'Leads, opportunities, RFP synopsis and recommendations',
     user: { name: 'Priya S.', initials: 'PS', title: 'Sales Manager · South India', email: 'sales@dealpulse.demo' },
     nav: ['/', '/leads', '/rfp', '/opportunities', '/pre-po', '/post-po'],
-    can: { createLead: true, createOpp: true, editOpp: true, editOppEarly: false, editOppLate: true, submitSynopsis: true, recommend: true, fallback: true }
+    can: { createLead: true, createOpp: true, editOpp: true, editOppEarly: false, editOppLate: true, submitSynopsis: true, recommend: true, fallback: false }
   },
   pl: {
     key: 'pl',
     label: 'P&L Head',
     blurb: 'Approve leads and decide Proceed or Reject on deals',
-    user: { name: 'Pushkar B.', initials: 'PB', title: 'Sales Head & P&L Head · South India', email: 'plhead@dealpulse.demo' },
+    user: { name: 'Priyansh B.', initials: 'PB', title: 'Sales Head & P&L Head · South India', email: 'plhead@dealpulse.demo' },
     nav: ['/', '/decisions', '/leads', '/opportunities', '/pre-po'],
     can: { approveLead: true, decide: true, fallback: true }
   },
@@ -43,5 +43,5 @@ export const NAV_ITEMS = [
   { path: '/compliance', label: 'Compliance' },
   { path: '/pre-po', label: 'Pre-PO evaluations' },
   { path: '/decisions', label: 'P&L decisions' },
-  { path: '/post-po', label: 'Post-PO' }
+  { path: '/post-po', label: 'PO receipt' }
 ];

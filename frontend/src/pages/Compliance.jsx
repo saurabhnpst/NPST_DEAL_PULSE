@@ -4,19 +4,22 @@ import { useAuth } from '../store/Auth.jsx';
 import { useStore, fmtDate } from '../store/Store.jsx';
 import { OPEN_STAGES, isTender } from '../data/defaults.js';
 import { STANDARD_COMPLIANCE } from '../data/complianceTemplates.js';
+import { complianceDomainFor } from '../config/complianceConfig.js';
 import { useBusinessData } from '../store/BusinessData.jsx';
 import { PRESALES_OPTIONS } from '../data/peopleOptions.js';
 import { POSITIONS, addRow, deleteRow, signOffMatrix, startMatrix, updateRow } from '../services/workflowService.js';
 import { Badge, Drawer, Pills, Stepper, Toast } from '../components/ui.jsx';
 import { useTeams, TeamsBadge } from '../components/Teams.jsx';
+import { formatTimeIST } from '../lib/istDateTime.js';
 
 const EXPERT_ROLES = ['Product', 'Security', 'Legal', 'Compliance', 'Architecture'];
 /** SME roster per role — Pre-Sales users from the user directory (until assignment APIs expose SME rosters). */
 const experts = () => PRESALES_OPTIONS.filter((n) => n !== '—');
 const EXPERTS = new Proxy({}, { get: () => experts() });
 const personOf = (x) => (x || '').split(' · ')[0];
-const nowTime = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+const nowTime = () => formatTimeIST(new Date());
 
+const STARTER_NOTE = 'The standard lines are a DealPulse starter template, not approved regulatory content.';
 const STEPS = ['RFP uploaded', 'System check done', 'Expert review', 'Final matrix'];
 
 /** Summary numbers for one opportunity's compliance matrix. */
@@ -215,8 +218,11 @@ function Workspace({ p, src, setSrc, can, user, run, say, teams, onBack }) {
             <div className="bar" style={{ height: 10 }}><div style={{ height: 10, width: p.pct + '%', background: '#168A70' }} /></div>
             <Stepper label="Compliance progress" steps={STEPS} current={step} />
             <p className="s12 muted" style={{ margin: 0 }}>{STEPS[step]} · {p.pending ? `${p.pending} line${p.pending > 1 ? 's' : ''} awaiting expert review` : 'all lines decided'}</p>
-            {can.approveCompliance && !locked && p.approved === p.total && (
-              <div className="ok row between wrap gap8"><span>Every line is approved. Sign off the matrix to move it to Completed projects.</span>
+            {can.approveCompliance && !locked && p.total > 0 && p.approved === p.total && p.rows.some((r) => !POSITIONS[r.pos]) && (
+              <p className="warn">Every line is approved, but {p.rows.filter((r) => !POSITIONS[r.pos]).length} still {p.rows.filter((r) => !POSITIONS[r.pos]).length === 1 ? 'has' : 'have'} no answer (Awaiting response). Answer them to sign off; Partial and No are allowed.</p>
+            )}
+            {can.approveCompliance && !locked && p.total > 0 && p.approved === p.total && p.rows.every((r) => POSITIONS[r.pos]) && (
+              <div className="ok row between wrap gap8"><span>Every line is approved and answered. Sign off the matrix to move it to Completed projects.</span>
                 <button className="btn-ok" onClick={() => run(() => signOffMatrix(p.meta, `Signed off by ${user.name}`), 'Matrix signed off · moved to Completed projects')}>Sign off matrix</button></div>
             )}
             {can.approveCompliance && locked && (
@@ -227,7 +233,8 @@ function Workspace({ p, src, setSrc, can, user, run, say, teams, onBack }) {
         ) : (
           <div className="col gap10">
             <p className="muted s14" style={{ margin: 0 }}>No compliance matrix has been started for this tender yet.</p>
-            {can.approveCompliance && <div className="row gap8 wrap"><button className="btn-p" onClick={() => { run(() => startMatrix(p.o), 'Matrix started · expert teams notified on Teams'); Array.from(new Set(STANDARD_COMPLIANCE.map((r) => r[2]))).forEach((t) => teams(`${t} team`, `New compliance matrix for ${p.o.name} (${p.o.account}) — please review the ${t} lines.`, { kind: 'Compliance', ctx: p.o.name, link: '/compliance' })); }}>Start with standard lines</button></div>}
+            <p className="s12 muted" style={{ margin: 0 }}>{STARTER_NOTE}</p>
+            {can.approveCompliance && <div className="row gap8 wrap"><button className="btn-p" onClick={() => { const d = complianceDomainFor(p.o.productTsp); run(() => startMatrix(p.o), `Matrix started from the ${d.domain} standard${d.usedDefault ? ` (default — ${p.o.productTsp || 'product'} has no own standard)` : ''} · expert teams notified on Teams`); Array.from(new Set(STANDARD_COMPLIANCE.map((r) => r[2]))).forEach((t) => teams(`${t} team`, `New compliance matrix for ${p.o.name} (${p.o.account}) — please review the ${t} lines.`, { kind: 'Compliance', ctx: p.o.name, link: '/compliance' })); }}>Start with standard lines</button></div>}
           </div>
         )}
       </section>
@@ -251,7 +258,7 @@ function Workspace({ p, src, setSrc, can, user, run, say, teams, onBack }) {
       {p.total > 0 && (
         <>
           <div className="row between wrap gap8">
-            <h2 className="h2">Compliance matrix</h2>
+            <div><h2 className="h2">Compliance matrix</h2><p className="s12 muted" style={{ margin: 0 }}>{STARTER_NOTE}</p></div>
             <div className="row gap8 wrap">
               <Pills label="Show" value={src} onChange={setSrc} options={['All', 'Asked in RFP', 'Added by system']} />
               {can.approveCompliance && !locked && !add && <button className="btn-p" onClick={() => setAdd(blank)}>+ Add requirement</button>}

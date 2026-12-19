@@ -70,10 +70,21 @@ export function Field({ label, children, note, span, ai, required, error }) {
   );
 }
 
-/** Small tag for fields auto-filled from an RFP: {page} → "AI · p.5", 'missing' → nothing (note shown instead). */
+/** Tag for fields auto-filled from an RFP extraction run (`source`: rules | ai | extracted). */
 export function AiTag({ ai }) {
   if (!ai || ai === 'missing') return null;
-  return <span className="ai-tag" title={`Filled from the RFP, page ${ai.page}`}>AI · p.{ai.page}</span>;
+  if (typeof ai === 'string') {
+    return <span className="ai-tag" title="Filled from the RFP">RFP</span>;
+  }
+  const label = ai.source === 'rules' ? 'Rules' : ai.source === 'ai' ? 'AI' : 'RFP';
+  const page = ai.page != null ? `, page ${ai.page}` : '';
+  const title = `Filled from the RFP (${label}${page})`;
+  return (
+    <span className="ai-tag" title={title}>
+      {label}
+      {ai.page != null ? ` · p.${ai.page}` : ''}
+    </span>
+  );
 }
 export const aiClass = (ai) => (ai === 'missing' ? ' ai-miss' : ai ? ' ai' : '');
 

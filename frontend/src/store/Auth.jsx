@@ -80,7 +80,7 @@ export function AuthProvider({ children }) {
 
   const v = profile && verticalKey ? VERTICALS[verticalKey] : null;
   const user = profile
-    ? { id: profile.id, name: profile.name, email: profile.email, title: v?.label, initials: initialsFrom(profile.name), approvalActorId: profile.approvalActorId }
+    ? { id: profile.id, name: profile.name, email: profile.email, title: v?.label, initials: initialsFrom(profile.name), approvalActorId: profile.approvalActorId, isAdmin: (profile.roles || []).some((r) => r.toLowerCase() === 'admin') }
     : null;
   /** Display name for a business user id (owner ids on leads / opportunities). */
   const userName = useCallback(
