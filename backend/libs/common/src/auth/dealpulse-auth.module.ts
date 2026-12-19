@@ -4,7 +4,6 @@ import { APP_GUARD } from '@nestjs/core';
 import {
   CommandModuleAuthModule,
   SessionAuthGuard,
-  SessionReader,
 } from '../../../command-module-auth/src';
 import type { CommandModuleEnvConfig } from '../config/command-module.config';
 import commandModuleConfig from '../config/command-module.config';
@@ -17,10 +16,10 @@ class PassthroughAuthGuard {
 }
 
 @Module({})
-export class DealplusAuthModule {
+export class DealPulseAuthModule {
   static register(): DynamicModule {
     return {
-      module: DealplusAuthModule,
+      module: DealPulseAuthModule,
       imports: [
         ConfigModule.forFeature(commandModuleConfig),
         CommandModuleAuthModule.forRootAsync({

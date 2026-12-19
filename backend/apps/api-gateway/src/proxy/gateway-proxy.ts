@@ -1,8 +1,9 @@
-import type { IncomingMessage, Server } from 'http';
+import type { IncomingMessage, Server, ServerResponse } from 'http';
 import { INestApplication, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware';
 import type { GatewayConfig } from '../config/gateway.config';
+import { sessionIdentityMiddleware } from '../middleware/session-identity.middleware';
 
 type RouteRule = { path: string; target: string };
 
@@ -59,6 +60,8 @@ export function gatewayServiceRoutes(config: GatewayConfig): RouteRule[] {
     { path: '/api/v1/opportunity-decisions', target: config.services.opportunities },
     { path: '/api/v1/opportunity-evaluations', target: config.services.opportunities },
     { path: '/api/v1/rfps', target: config.services.rfps },
+    /** Assignment pull + browser: `GET /api/v1/rfp/opportunities/:opp/requirements` (singular `rfp`). */
+    { path: '/api/v1/rfp', target: config.services.rfps },
     { path: '/api/v1/documents', target: config.services.documents },
     { path: '/api/v1/uploads', target: config.services.documents },
     { path: '/api/v1/entity-documents', target: config.services.documents },
@@ -92,6 +95,38 @@ function pickTarget(pathname: string, routes: RouteRule[]): string | undefined {
     .filter((r) => pathname === r.path || pathname.startsWith(`${r.path}/`))
     .sort((a, b) => b.path.length - a.path.length)[0];
   return match?.target;
+}
+
+/**
+ * Routes only DealPulse services call each other on; browsers get 403.
+ * - Lead approval outcomes: Approval Service applies them after the approver check
+ *   (browsers use /api/v1/approvals/:id/...).
+ * - Lead ↔ opportunity ↔ RFP links and ending document links: set by the services during
+ *   conversion, synopsis acceptance and lead deletion.
+ */
+const INTERNAL_ONLY_PATHS: { pattern: RegExp; message: string }[] = [
+  { pattern: /^\/api\/v1\/leads\/[^/]+\/(approve|reject|send-back)\/*$/i, message: 'Use the approval request to decide on a lead' },
+  { pattern: /^\/api\/v1\/leads\/[^/]+\/link-opportunity\/*$/i, message: 'Lead links are set by DealPulse services' },
+  { pattern: /^\/api\/v1\/rfps\/lead\/[^/]+\/attach-opportunity\/*$/i, message: 'RFP links are set by DealPulse services' },
+  { pattern: /^\/api\/v1\/entity-documents\/end-links\/*$/i, message: 'Document links are ended by DealPulse services' },
+];
+
+const internalOnlyRule = (pathname: string) => INTERNAL_ONLY_PATHS.find((r) => r.pattern.test(requestPathname(pathname)));
+
+export function isInternalOnlyPath(pathname: string): boolean {
+  return Boolean(internalOnlyRule(pathname));
+}
+
+function blockInternalOnly(req: IncomingMessage, res: ServerResponse, next: () => void): void {
+  const rule = internalOnlyRule(req.url ?? '');
+  if (!rule) return next();
+  res.writeHead(403, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ statusCode: 403, error: 'Forbidden', message: rule.message }));
+}
+
+/** Test hook: longest-prefix upstream URL for a gateway pathname. */
+export function resolveGatewayTarget(pathname: string, config: GatewayConfig): string | undefined {
+  return pickTarget(requestPathname(pathname), gatewayServiceRoutes(config));
 }
 
 /** Attach HTTP proxy to an Express server **before** Nest mounts controllers. */
@@ -146,6 +181,8 @@ export function attachGatewayProxy(
     logger.log(`IAM proxy /api/auth, /api/me, /api/users → ${config.iamApiUrl}`);
   }
 
+  server.use(blockInternalOnly);
+  server.use(sessionIdentityMiddleware(config.iamApiUrl, (p) => p.startsWith('/api/v1/') && Boolean(pickTarget(p, routes))));
   server.use(businessProxy);
 }
 
