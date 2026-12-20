@@ -2,7 +2,8 @@ import { apiFetch } from '../api/apiClient.js';
 import { endpoints } from '../api/endpoints.js';
 import { unwrapApiBody } from '../api/unwrap.js';
 import { uploadFile } from './documentService.js';
-import { uiValueForExtractedField } from '../mappers/rfpExtractionMapper.js';
+import { PORTAL_TO_UI, reviewFields, uiValueForExtractedField } from '../mappers/rfpExtractionMapper.js';
+import { isAiFilled, needsReview } from '../lib/aiReview.ts';
 
 const PDF_DONE = new Set(['completed', 'partial', 'failed']);
 const PDF_ACTIVE = new Set(['pending', 'processing']);
@@ -101,6 +102,15 @@ export const rfpService = {
   confirmVersion: (rfpId, versionId) =>
     call(endpoints.rfpVersionConfirm(rfpId, versionId), { method: 'POST' }),
 
+  /** Fields of the newest document version, to continue a review after the page was reopened. */
+  latestFields: async (rfpId) => {
+    const versions = await call(endpoints.rfpVersions(rfpId));
+    const latest = Array.isArray(versions) ? versions[versions.length - 1] : null;
+    if (!latest) return null;
+    const fields = await rfpService.listExtractedFields(rfpId, latest.id);
+    return { versionId: latest.id, fields: Array.isArray(fields) ? fields : fields?.data ?? [] };
+  },
+
   listConfirmedFields: (rfpId) => call(endpoints.rfpConfirmedFields(rfpId)),
 
   linkToLead: (rfpId, leadId) => rfpService.update(rfpId, { leadId }),
@@ -190,9 +200,15 @@ export const rfpService = {
       throw new Error('Nothing to confirm. Run extraction first.');
     }
 
+    if (reviewFields(fields, part).some(needsReview)) {
+      throw new Error('Accept or clear the AI-filled fields first.');
+    }
     for (const field of fields) {
+      // AI values are decided one by one, never in bulk
+      if (needsReview(field) || field.reviewStatus === 'rejected') continue;
+      if (isAiFilled(field) && !PORTAL_TO_UI[field.portalTarget]?.[part]) continue;
       const uiVal = uiValueForExtractedField(field, part, formValues);
-      const base = field.extractedValue ?? '';
+      const base = field.correctedValue ?? field.extractedValue ?? '';
       if (!uiVal && !base) continue;
 
       if (uiVal && uiVal !== base) {

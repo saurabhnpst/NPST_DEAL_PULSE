@@ -14,6 +14,9 @@ import RfpExtract from '../components/RfpExtract.jsx';
 import RequirementReview from '../components/RequirementReview.jsx';
 import { attachDocument } from '../services/documentService.js';
 import { rfpService } from '../services/rfpService.js';
+import { pendingAiFields } from '../mappers/rfpExtractionMapper.js';
+import { keepTyped } from '../lib/leadFromRfp.ts';
+import { fillMappedProducts, NO_SLOTS, waitingProducts } from '../lib/mappedProducts.ts';
 
 /** Link the extracted RFP (and its document) to a newly created lead. Returns an error message, or '' on success. */
 async function linkRfpSessionToLead(session, leadId) {
@@ -51,6 +54,8 @@ export default function Leads() {
   const [ai, setAi] = useState(null); // fields auto-filled from an RFP
   const [rfpRes, setRfpRes] = useState(null);
   const [rfpSession, setRfpSession] = useState(null);
+  const [products, setProducts] = useState([]); // products the RFP's requirements point to
+  const [mapped, setMapped] = useState(NO_SLOTS); // product fields filled from them
   const [picked, setPicked] = useState(''); // name of the phone contact used to fill the form
   const [err, setErr] = useState('');
   const [showErrors, setShowErrors] = useState(false);
@@ -86,15 +91,37 @@ export default function Leads() {
     setAi(null);
     setRfpRes(null);
     setRfpSession(null);
+    setProducts([]);
+    setMapped(NO_SLOTS);
     setPicked('');
     setForm(defaultLead(user));
   };
+  // keep the product fields in step with the requirement-to-product mapping
+  useEffect(() => {
+    if (!form || products.length === 0) return;
+    const next = fillMappedProducts(form, mapped, products);
+    setForm(next.form);
+    setMapped(next.mapped);
+  }, [products]); // eslint-disable-line
+
   const save = async (andNew) => {
     const n = errorCount(errors);
     if (n) {
       setShowErrors(true);
       setErr(`Fix the highlighted fields before saving (${n} issue${n > 1 ? 's' : ''}).`);
       setToast(`Please fix ${n} field${n > 1 ? 's' : ''} before saving`);
+      return;
+    }
+    const waiting = pendingAiFields(rfpSession?.fields, 'lead');
+    if (waiting.length) {
+      setErr(`Accept or clear the AI-filled fields before saving: ${waiting.map((x) => x.displayName).join(', ')}.`);
+      setToast('Review the AI-filled fields before saving');
+      return;
+    }
+    const unconfirmed = waitingProducts(form, mapped, products);
+    if (unconfirmed.length) {
+      setErr(`Accept or reject the products found in the RFP before saving: ${unconfirmed.join(', ')}.`);
+      setToast('Review the products found in the RFP before saving');
       return;
     }
     setSaving(true);
@@ -112,6 +139,8 @@ export default function Leads() {
       setAi(null);
       setRfpRes(null);
       setRfpSession(null);
+      setProducts([]);
+      setMapped(NO_SLOTS);
       setPicked('');
       setShowErrors(false);
       if (andNew) setForm(defaultLead(user));
@@ -211,12 +240,14 @@ export default function Leads() {
             fileName={rfpRes?.fileName}
             session={rfpSession}
             onSessionUpdate={setRfpSession}
+            onClearFields={(values) => setForm((f) => ({ ...f, ...values }))}
             formValues={form}
             ownerId={profile?.id}
             issuerName={form?.company}
             onApply={(values, tags, res) => {
-              setForm({ ...form, ...values, rfp: true });
-              setAi(tags);
+              const defaults = defaultLead(user);
+              setForm((f) => ({ ...f, ...keepTyped(values, f, defaults, ai), rfp: true }));
+              setAi(keepTyped(tags, form, defaults, ai));
               setRfpRes(res);
               setRfpSession({
                 rfpId: res.rfpId,
@@ -232,6 +263,8 @@ export default function Leads() {
             <RequirementReview
               rfpId={rfpSession.rfpId}
               versionId={rfpSession.versionId}
+              autoRun={Boolean(rfpSession.fields)}
+              onProducts={setProducts}
               form={form}
               onApplyToLead={(values) => setForm((f) => ({ ...f, ...values }))}
             />

@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { rfpService } from '../services/rfpService.js';
-import { mapExtractedFieldsToUi } from '../mappers/rfpExtractionMapper.js';
+import { mapExtractedFieldsToUi, pendingAiFields, reviewFields } from '../mappers/rfpExtractionMapper.js';
+import { autoFillNote } from '../lib/aiReview.ts';
+import AiFieldReview from './AiFieldReview.tsx';
 import { HttpError } from '../api/apiClient.js';
 
 const STEPS = ['Upload received', 'Linking RFP', 'Registering version', 'Reading PDF', 'Extracting fields'];
@@ -25,6 +27,7 @@ export default function RfpExtract({
   fileName: initialFile,
   session,
   onSessionUpdate,
+  onClearFields,
   formValues,
   leadId,
   ownerId,
@@ -41,6 +44,21 @@ export default function RfpExtract({
   const busy = step >= 0;
   const name = file?.name || session?.fileName || initialFile;
   const canConfirm = session?.rfpId && session?.versionId && session?.fields?.length && !busy;
+  const waiting = pendingAiFields(session?.fields, part).length;
+  const aiNote = autoFillNote(session?.fields);
+
+  // reopened later: bring back AI-filled fields that still need a decision
+  const reopenedId = session?.rfpId && !session?.fields ? session.rfpId : null;
+  useEffect(() => {
+    if (!reopenedId) return undefined;
+    let current = true;
+    rfpService.latestFields(reopenedId)
+      .then((latest) => {
+        if (current && pendingAiFields(latest?.fields, part).length > 0) onSessionUpdate?.({ ...session, ...latest });
+      })
+      .catch(() => { if (current) setErr('Could not check for AI-filled fields waiting for review. Reload to try again.'); });
+    return () => { current = false; };
+  }, [reopenedId]); // eslint-disable-line
 
   const run = async () => {
     if (!file || busy || runLock.current) return;
@@ -122,7 +140,7 @@ export default function RfpExtract({
         <div>
           <div className="w600 s14">Auto-fill from RFP</div>
           <div className="s12 muted">
-            Upload a PDF to store it in Document Service and read its text. Fields are suggested by AI when it is configured (rules otherwise), each with its source page. Check and edit them before confirming.
+            Upload a PDF to store it in Document Service and read its text. Fields are suggested by AI when it is configured (rules otherwise), each with its source page. Accept or clear each AI-filled field before you save.
           </div>
         </div>
         <div className="row gap8 wrap">
@@ -143,7 +161,7 @@ export default function RfpExtract({
             {busy ? 'Extracting…' : 'Extract from RFP'}
           </button>
           {canConfirm && (
-            <button type="button" className="btn" disabled={confirmBusy} onClick={confirm}>
+            <button type="button" className="btn" disabled={confirmBusy || waiting > 0} title={waiting > 0 ? 'Accept or clear the AI-filled fields first' : ''} onClick={confirm}>
               {confirmBusy ? 'Confirming…' : 'Confirm extracted values'}
             </button>
           )}
@@ -188,6 +206,18 @@ export default function RfpExtract({
             ''
           )}
         </p>
+      )}
+      {!busy && aiNote && <p className="banner s13" role="status">{aiNote}</p>}
+      {!busy && session?.versionId && session?.fields && (
+        <AiFieldReview
+          rfpId={session.rfpId}
+          versionId={session.versionId}
+          fields={reviewFields(session.fields, part)}
+          part={part}
+          formValues={formValues || {}}
+          onReviewed={(field) => onSessionUpdate?.((s) => ({ ...s, fields: s.fields.map((f) => (f.id === field.id ? field : f)) }))}
+          onClear={(values) => onClearFields?.(values)}
+        />
       )}
     </section>
   );

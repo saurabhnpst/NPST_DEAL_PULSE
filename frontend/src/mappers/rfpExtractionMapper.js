@@ -1,4 +1,6 @@
 import { parseDateOnlyToInput } from '../lib/istDateTime.js';
+import { needsReview } from '../lib/aiReview.ts';
+import { leadFormText, leadParts, leadValues, NEEDED_FOR_LEAD } from '../lib/leadFromRfp.ts';
 
 /** Map backend `portalTarget` paths to UI field keys. */
 const PORTAL_TO_UI = {
@@ -12,10 +14,28 @@ const PORTAL_TO_UI = {
   'rfp.pbgDetails': { lead: null, synopsis: 'pbg' }, // synopsis select expects "Yes · %" or "No"
   'rfp.scopeNotes': { lead: null, synopsis: 'scope' },
   'rfp.eligibilityNotes': { lead: null, synopsis: 'eligibility' },
+  // the contact details belong to the lead only
+  'lead.contactName': { lead: 'firstName', synopsis: null },
+  'lead.designation': { lead: 'designation', synopsis: null },
+  'lead.email': { lead: 'email', synopsis: null },
+  'lead.phone': { lead: 'phone', synopsis: null },
+  'lead.mobile': { lead: 'mobile', synopsis: null },
+  'lead.website': { lead: 'website', synopsis: null },
+  'lead.city': { lead: 'city', synopsis: null },
+  'lead.state': { lead: 'state', synopsis: null },
+  'lead.zip': { lead: 'zip', synopsis: null },
+  'lead.street': { lead: 'street', synopsis: null },
+  'lead.timeline': { lead: 'timeline', synopsis: null },
+  'lead.currentVolume': { lead: 'currentVolume', synopsis: null },
+  'lead.spocName': { lead: 'spocFirstName', synopsis: null },
+  'lead.spocDesignation': { lead: 'spocDesignation', synopsis: null },
+  'lead.spocEmail': { lead: 'spocEmail', synopsis: null },
+  'lead.spocPhone': { lead: 'spocPhone', synopsis: null },
 };
 
 function normalizeValue(field, uiKey) {
-  const raw = field.extractedValue ?? field.correctedValue ?? '';
+  if (field.reviewStatus === 'rejected') return ''; // cleared by Sales
+  const raw = field.correctedValue ?? field.extractedValue ?? '';
   if (!raw) return '';
   if (field.dataType === 'date' || uiKey === 'preBid' || uiKey === 'submission') {
     return parseDateOnlyToInput(raw);
@@ -57,16 +77,12 @@ export function mapExtractedFieldsToUi(apiFields, part) {
     if (uiKey === 'pbg' && v && !v.startsWith('Yes') && !v.startsWith('No')) {
       v = v.includes('%') ? `Yes · ${v.replace(/^Yes\s*·?\s*/i, '')}` : `Yes · ${v}`;
     }
-    if (v) values[uiKey] = v;
-    if (field.pageNumber != null && v) {
-      tags[uiKey] = {
-        page: field.pageNumber,
-        excerpt: field.sourceExcerpt || undefined,
-        source: extractionProvenance(field.metadata),
-      };
-    } else if (v) {
-      tags[uiKey] = { source: extractionProvenance(field.metadata) };
-    }
+    if (!v) continue;
+    const filled = part === 'lead' ? leadValues(uiKey, v) : { [uiKey]: v };
+    Object.assign(values, filled);
+    const source = extractionProvenance(field.metadata);
+    const tag = field.pageNumber != null ? { page: field.pageNumber, excerpt: field.sourceExcerpt || undefined, source } : { source };
+    for (const key of Object.keys(filled)) tags[key] = tag;
   }
 
   if (part === 'synopsis') {
@@ -88,11 +104,7 @@ export function mapExtractedFieldsToUi(apiFields, part) {
   }
 
   if (part === 'lead') {
-    for (const [, map] of Object.entries(PORTAL_TO_UI)) {
-      const uiKey = map.lead;
-      if (!uiKey) continue;
-      if (!values[uiKey]) tags[uiKey] = 'missing';
-    }
+    for (const uiKey of NEEDED_FOR_LEAD) if (!values[uiKey]) tags[uiKey] = 'missing';
   }
 
   return { values, tags, fields: apiFields };
@@ -102,12 +114,57 @@ export function mapExtractedFieldsToUi(apiFields, part) {
 export function uiValueForExtractedField(field, part, formValues) {
   const uiKey = PORTAL_TO_UI[field.portalTarget]?.[part];
   if (!uiKey || !formValues) return null;
+  if (part === 'lead') return leadFormText(uiKey, formValues) || null;
   let v = formValues[uiKey];
   if (v == null || v === '') return null;
   if (uiKey === 'submission' || uiKey === 'preBid') v = parseDateOnlyToInput(v);
   if (uiKey === 'emdAmount') return String(v);
   if (uiKey === 'pbg') return String(v);
   return String(v).trim();
+}
+
+/** AI-filled fields still waiting for Sales: those the lead form shows, or all of them for the synopsis. */
+export function pendingAiFields(fields, part) {
+  return reviewFields(fields, part).filter(needsReview);
+}
+
+export function reviewFields(fields, part) {
+  return (fields || []).filter((f) => part === 'synopsis' || PORTAL_TO_UI[f.portalTarget]?.[part]);
+}
+
+/** The value as the form shows it right after extraction. */
+function filledValues(field, part) {
+  return mapExtractedFieldsToUi([field], part).values;
+}
+
+/** What the form holds for the field now; fields the form does not show keep the extracted value. */
+export function formValueFor(field, part, formValues) {
+  const uiKey = PORTAL_TO_UI[field.portalTarget]?.[part];
+  if (uiKey) return uiValueForExtractedField(field, part, formValues) ?? '';
+  return field.reviewStatus === 'rejected' ? '' : normalizeValue(field, null);
+}
+
+/** True while the form still holds what was extracted. */
+function isUnchanged(field, part, formValues) {
+  const uiKey = PORTAL_TO_UI[field.portalTarget]?.[part];
+  const filled = filledValues({ ...field, reviewStatus: 'draft' }, part);
+  if (part !== 'lead') return formValueFor(field, part, formValues) === filled[uiKey];
+  return leadParts(uiKey).every((key) => (formValues[key] === '—' ? '' : formValues[key] || '') === (filled[key] || ''));
+}
+
+/** Review request for "Accept": a value edited on the form is recorded as a correction. */
+export function reviewDecision(field, part, formValues) {
+  const uiKey = PORTAL_TO_UI[field.portalTarget]?.[part];
+  if (!uiKey || isUnchanged(field, part, formValues)) return { action: 'accepted' };
+  return { action: 'corrected', value: formValueFor(field, part, formValues) };
+}
+
+/** Form changes for "Clear": empties the AI value and what was derived from it; a value Sales typed stays. */
+export function clearedFormValues(field, part, formValues) {
+  const uiKey = PORTAL_TO_UI[field.portalTarget]?.[part];
+  const filled = filledValues({ ...field, reviewStatus: 'draft' }, part);
+  if (!uiKey || !isUnchanged(field, part, formValues)) return {};
+  return Object.fromEntries(Object.keys(filled).filter((k) => formValues[k] === filled[k]).map((k) => [k, '']));
 }
 
 export { PORTAL_TO_UI };

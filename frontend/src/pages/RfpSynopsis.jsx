@@ -6,6 +6,7 @@ import { useTeams } from '../components/Teams.jsx';
 import { useStore, inr, category, fmtDate } from '../store/Store.jsx';
 import { useBusinessData } from '../store/BusinessData.jsx';
 import { acceptSynopsis, returnSynopsis, saveSynopsis } from '../services/workflowService.js';
+import { pendingAiFields } from '../mappers/rfpExtractionMapper.js';
 import { isPresalesSolutionAssignee } from '../lib/assignmentRoles.js';
 import { Badge, ReadOnlyNote, Stepper, Toast, AiTag, aiClass } from '../components/ui.jsx';
 import RfpExtract from '../components/RfpExtract.jsx';
@@ -68,6 +69,8 @@ export default function RfpSynopsis() {
     if (submit && !syn.presalesOwnerId) return setToast('Choose the Pre-Sales person to submit');
     if (submit && !(syn.submission || syn.due)) return setToast('Submission date is required to submit');
     if (submit && edit.aiTags && !syn.dealSize) return setToast('Estimated deal size was not in the RFP — please fill it before submitting');
+    const waiting = submit ? pendingAiFields(rfpSession?.fields, 'synopsis') : [];
+    if (waiting.length) return setToast(`Accept or clear the AI-filled fields to submit: ${waiting.map((x) => x.displayName).join(', ')}`);
     try {
       const id = await saveSynopsis(
         { ...syn, id: syn.id || rfpSession?.rfpId, documentId: rfpSession?.documentId },
@@ -162,6 +165,7 @@ export default function RfpSynopsis() {
                 fileName={edit.rfpFile}
                 session={rfpSession}
                 onSessionUpdate={setRfpSession}
+                onClearFields={(values) => setEdit((e) => ({ ...e, ...values }))}
                 formValues={edit}
                 leadId={edit.leadId}
                 ownerId={edit.ownerId || user.id}

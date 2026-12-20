@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:datetime": "node --test src/lib/istDateTime.test.mjs src/mappers/rfpExtractionMapper.test.mjs",
-    "test": "node --test src/lib/istDateTime.test.mjs src/lib/assignmentRoles.test.mjs src/lib/handoffWorkflow.test.mjs src/lib/reevaluation.test.mjs src/mappers/rfpExtractionMapper.test.mjs src/mappers/requirementSelectionMapper.test.mjs src/mappers/technicalAssignmentMapper.test.mjs"
+    "test": "node --test src/lib/istDateTime.test.mjs src/lib/assignmentRoles.test.mjs src/lib/handoffWorkflow.test.mjs src/lib/reevaluation.test.mjs src/lib/aiReview.test.mjs src/lib/leadFromRfp.test.mjs src/lib/mappedProducts.test.mjs src/mappers/rfpExtractionMapper.test.mjs src/mappers/requirementSelectionMapper.test.mjs src/mappers/technicalAssignmentMapper.test.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

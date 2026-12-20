@@ -1,24 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Pills } from './ui.jsx';
 import { useAuth } from '../store/Auth.jsx';
 import { requirementService, RUN_ACTIVE } from '../services/requirementService.js';
 import { catalogueService } from '../services/catalogueService.js';
 import { applySelectionsToLead } from '../mappers/requirementSelectionMapper.js';
+import { requirementNote } from '../lib/aiReview.ts';
+import { mappedProducts } from '../lib/mappedProducts.ts';
+import MappedProducts from './MappedProducts.tsx';
 
-// Sales Manager review of RFP requirements. AI suggestions (OpenRouter) are advisory and
-// shown apart from the Sales Manager's own decisions; nothing here creates or blocks a lead.
+// Sales Manager review of RFP requirements. AI suggestions are advisory and shown apart from
+// the Sales Manager's own decisions; nothing here creates or blocks a lead. Requirements found
+// by AI reach Pre-Sales only after a decision (the RFP Service enforces it).
 
 const RUN_NOTE = {
   SUGGESTED: null,
   PARTIAL: 'AI suggestions are missing for some requirements (the AI service failed part-way). Choose products for those yourself.',
-  AI_NOT_CONFIGURED: 'AI suggestions are off on the server (OpenRouter not configured, or awaiting privacy approval). Requirements were found by text rules; choose products yourself.',
-  AI_FAILED: 'The AI service did not respond, so there are no suggestions. Choose products yourself or run again later.',
+  SUGGESTIONS_OFF: 'AI product suggestions are off. Products named in a requirement are suggested by name; choose the others yourself.',
+  AI_NOT_CONFIGURED: 'AI is switched off on the server. Requirements were found by text rules, and products named in them are suggested by name.',
+  AI_FAILED: 'The AI service did not respond, so only products named in a requirement are suggested. Choose the others yourself or run again later.',
   CATALOGUE_UNAVAILABLE: 'The product catalogue could not be read, so there are no AI suggestions. Choose products yourself or run again later.',
   NO_REQUIREMENTS: 'No requirements were found in this RFP. You can still fill the lead form by hand.',
 };
 
-const ACTION_LABEL = { ACCEPTED: 'Accepted AI', CHANGED: 'Changed', MANUAL: 'Filled manually', REJECTED: 'Rejected AI', CLEARED: 'Left unfilled' };
-const ACTION_TONE = { ACCEPTED: 'green', CHANGED: 'blue', MANUAL: 'blue', REJECTED: 'red', CLEARED: 'gray' };
+const ACTION_LABEL = { ACCEPTED: 'Accepted', CHANGED: 'Changed', MANUAL: 'Filled manually', REJECTED: 'Rejected', KEPT: 'Kept, no product', CLEARED: 'Left unfilled' };
+const ACTION_TONE = { ACCEPTED: 'green', CHANGED: 'blue', MANUAL: 'blue', REJECTED: 'red', KEPT: 'green', CLEARED: 'gray' };
 const FILTERS = ['All', 'Needs decision', 'Decided'];
 
 const productLabel = (o) => (o?.productName ? o.productName + (o.moduleName ? ` › ${o.moduleName}` : '') : '');
@@ -42,12 +47,13 @@ function RunBanner({ job, onRun, busy, decidedCount }) {
   if (!job) {
     return (
       <div className="row wrap between gap8">
-        <span className="s13 muted">List each requirement in the RFP and get advisory product/module suggestions from the configured catalogue.</span>
-        <button type="button" className="btn" disabled={busy} onClick={onRun}>{busy ? 'Starting…' : 'Find requirements & suggest products'}</button>
+        <span className="s13 muted">List each requirement in the RFP, then choose a product for each one. AI suggestions, when on, are advisory.</span>
+        <button type="button" className="btn" disabled={busy} onClick={onRun}>{busy ? 'Starting…' : 'Find requirements'}</button>
       </div>
     );
   }
   const active = RUN_ACTIVE.has(job.status);
+  const aiNote = job.status === 'COMPLETED' ? requirementNote(job.errorCode) : null;
   const note = job.status === 'FAILED' ? `Requirement extraction failed (${job.errorCode || 'error'}). You can run it again or fill the lead by hand.` : RUN_NOTE[job.suggestionStatus];
   return (
     <div className="col gap8">
@@ -58,6 +64,7 @@ function RunBanner({ job, onRun, busy, decidedCount }) {
         </span>
         {!active && <RerunButton decidedCount={decidedCount} onRun={onRun} busy={busy} />}
       </div>
+      {aiNote && <p className="banner s13" role="status">{aiNote}</p>}
       {note && <p className="banner s13" role="status">{note}</p>}
     </div>
   );
@@ -67,7 +74,7 @@ function SuggestionCell({ s }) {
   if (!s || s.status === 'NOT_AVAILABLE') return <div className="req-ai none s12 muted">No AI suggestion{s?.rationale ? ` — ${s.rationale}` : ''}</div>;
   return (
     <div className="req-ai">
-      <div className="req-tag">AI suggestion · advisory</div>
+      <div className="req-tag">{s.status === 'SUGGESTED' && !s.model ? 'Matched by name · advisory' : 'AI suggestion · advisory'}</div>
       {s.status === 'SUGGESTED' && <div className="w600 s13">{productLabel(s)}</div>}
       {s.status === 'UNCLASSIFIED' && <div className="s13 muted">Unclassified — no catalogue product fits</div>}
       {s.status === 'DISCARDED_INVALID' && <div className="s13 muted">No usable suggestion — the AI named something outside the catalogue</div>}
@@ -125,6 +132,7 @@ function RowActions({ item, catalogue, onDecide, busy }) {
   const [editing, setEditing] = useState(false);
   const s = item.suggestion;
   const hasAi = s?.status === 'SUGGESTED';
+  const foundByAi = item.requirement.extractionMethod === 'LLM';
   if (editing) {
     return <DecisionEditor catalogue={catalogue} initial={item.decision || (hasAi ? s : null)} busy={busy}
       onCancel={() => setEditing(false)} onSave={async (body) => { if (await onDecide(body)) setEditing(false); }} />;
@@ -134,6 +142,7 @@ function RowActions({ item, catalogue, onDecide, busy }) {
       {hasAi && <button type="button" className="btn-ok sm" disabled={busy} onClick={() => onDecide({ action: 'ACCEPT' })}>Accept</button>}
       <button type="button" className="btn sm" disabled={busy || catalogue.length === 0} title={catalogue.length ? '' : 'Catalogue unavailable'} onClick={() => setEditing(true)}>{hasAi ? 'Change' : 'Choose product'}</button>
       {hasAi && <button type="button" className="btn-d sm" disabled={busy} onClick={() => onDecide({ action: 'REJECT' })}>Reject</button>}
+      {foundByAi && item.decision?.action !== 'KEPT' && <button type="button" className="btn sm" disabled={busy} onClick={() => onDecide({ action: 'KEEP' })}>Keep, no product</button>}
       {item.decision && item.decision.action !== 'CLEARED' && <button type="button" className="btn sm" disabled={busy} onClick={() => onDecide({ action: 'CLEAR' })}>Clear</button>}
     </div>
   );
@@ -141,6 +150,7 @@ function RowActions({ item, catalogue, onDecide, busy }) {
 
 function RequirementRow({ item, catalogue, onDecide, busyId, userName }) {
   const r = item.requirement;
+  const waiting = r.extractionMethod === 'LLM' && (!item.decision || item.decision.action === 'CLEARED');
   return (
     <tr>
       <td className="mono s12">{r.seq}</td>
@@ -150,11 +160,15 @@ function RequirementRow({ item, catalogue, onDecide, busyId, userName }) {
           {r.pageNumber && <span>Page {r.pageNumber}</span>}
           {r.clauseRef && <span>Clause {r.clauseRef}</span>}
           {r.category && <span>{r.category}</span>}
+          {r.extractionMethod === 'LLM' && <span>Found by AI</span>}
           {r.textStatus === 'UNVERIFIED' && <span className="rfpx-miss">Not a verbatim quote — check the RFP</span>}
         </div>
       </td>
       <td><SuggestionCell s={item.suggestion} /></td>
-      <td><DecisionCell d={item.decision} userName={userName} /></td>
+      <td>
+        <DecisionCell d={item.decision} userName={userName} />
+        {waiting && <div className="s12 rfpx-miss">Not sent to Pre-Sales until you decide</div>}
+      </td>
       <td><RowActions item={item} catalogue={catalogue} busy={busyId === r.id} onDecide={(body) => onDecide(r.id, body)} /></td>
     </tr>
   );
@@ -195,9 +209,10 @@ function useActiveCatalogue() {
 }
 
 /**
- * @param {{ rfpId: string, versionId?: string, form?: object, onApplyToLead?: (values: object, result: object) => void }} props
+ * `autoRun` starts the first run without a click; `onProducts` gets the products the requirements point to.
+ * @param {{ rfpId: string, versionId?: string, form?: object, autoRun?: boolean, onProducts?: (products: object[]) => void, onApplyToLead?: (values: object, result: object) => void }} props
  */
-export default function RequirementReview({ rfpId, versionId, form, onApplyToLead }) {
+export default function RequirementReview({ rfpId, versionId, form, autoRun, onProducts, onApplyToLead }) {
   const { userName } = useAuth();
   const review = useReview(rfpId, versionId);
   const { catalogue, catErr } = useActiveCatalogue();
@@ -217,6 +232,23 @@ export default function RequirementReview({ rfpId, versionId, form, onApplyToLea
     } finally {
       setRunning(false);
     }
+  };
+
+  // once per RFP version, as soon as we know there is no list yet
+  const autoStarted = useRef('');
+  const runKey = `${rfpId}:${versionId || ''}`;
+  useEffect(() => {
+    if (!autoRun || !review.loaded || review.job || review.err || autoStarted.current === runKey) return;
+    autoStarted.current = runKey;
+    run();
+  }, [autoRun, review.loaded, review.job, review.err, runKey]); // eslint-disable-line
+
+  const products = useMemo(() => mappedProducts(review.items), [review.items]);
+  useEffect(() => { onProducts?.(products); }, [products]); // eslint-disable-line
+
+  /** One decision for every open requirement of a product. */
+  const decideProduct = async (product, action) => {
+    for (const id of product.openIds) if (!(await decide(id, { action }))) return;
   };
 
   /** Returns true when saved. */
@@ -269,6 +301,7 @@ export default function RequirementReview({ rfpId, versionId, form, onApplyToLea
       <RunBanner job={review.job} onRun={run} busy={running} decidedCount={decidedCount} />
       {review.err && <p className="err s13" role="alert">{review.err}</p>}
       {catErr && <p className="banner s13" role="status">Product catalogue unavailable ({catErr}); choosing products is disabled for now.</p>}
+      {onProducts && <MappedProducts products={products} busy={busyId !== ''} onDecide={decideProduct} />}
       {review.items.length > 0 && (
         <>
           <div className="row wrap between gap8">
@@ -277,7 +310,7 @@ export default function RequirementReview({ rfpId, versionId, form, onApplyToLea
           </div>
           <div className="tablewrap req-table">
             <table>
-              <thead><tr><th>#</th><th>Requirement</th><th>AI suggestion</th><th>Your decision</th><th>Actions</th></tr></thead>
+              <thead><tr><th>#</th><th>Requirement</th><th>Suggestion</th><th>Your decision</th><th>Actions</th></tr></thead>
               <tbody>
                 {items.map((it) => <RequirementRow key={it.requirement.id} item={it} catalogue={catalogue} onDecide={decide} busyId={busyId} userName={userName} />)}
                 {items.length === 0 && <tr><td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 20 }}>Nothing in this filter.</td></tr>}
