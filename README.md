@@ -13,7 +13,7 @@ Project scaffold with the uploaded React demo preserved and a NestJS microservic
 Node.js 22, npm, MySQL Community Server 8.4 and Redis (Memurai on Windows). ClamAV for virus scanning. Docker is optional.
 
 ## First-time setup
-Follow `docs/local-application-startup-guide.md`: install, `.env` files, local MySQL databases and migrations.
+On Ubuntu, follow `RUN.md`. On Windows, follow `docs/local-application-startup-guide.md`: install, `.env` files, local MySQL databases and migrations.
 
 Optional, with Docker: `docker compose up -d` starts MySQL, RabbitMQ, Redis and MinIO from `docker-compose.yml`.
 

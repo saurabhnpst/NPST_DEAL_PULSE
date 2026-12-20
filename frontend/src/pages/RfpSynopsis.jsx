@@ -10,6 +10,8 @@ import { pendingAiFields } from '../mappers/rfpExtractionMapper.js';
 import { isPresalesSolutionAssignee } from '../lib/assignmentRoles.js';
 import { Badge, ReadOnlyNote, Stepper, Toast, AiTag, aiClass } from '../components/ui.jsx';
 import RfpExtract from '../components/RfpExtract.jsx';
+import { rfpService } from '../services/rfpService.js';
+import { draftFromRfp, leadProducts } from '../lib/synopsisDraft.ts';
 
 const STEPS = ['Lead with RFP', 'Synopsis drafted', 'Submitted to Pre-Sales', 'Accepted', 'Opportunity created'];
 const stepOf = (s) => ({ Draft: 1, Returned: 1, Submitted: 2, Accepted: 5 }[s] ?? 1);
@@ -30,7 +32,7 @@ export default function RfpSynopsis() {
     const l = leadId && state.leads.find((x) => x.id === leadId);
     if (l) return { selId: null, draft: { leadId, name: `${l.productTsp} tender`, account: l.company, owner: l.owner, ownerId: l.ownerId, status: 'Draft', due: '', rfpRef: '', scope: '', dealSize: '',
       // no invented values: deal size, dates, EMD and PBG come from the RFP (or Sales), never from defaults
-      products: l.productTsp, preBid: '', submission: '', bidOpening: '', emd: '', emdAmount: '', pbg: '', eligibility: '', context: '', risks: '',
+      products: leadProducts(l), preBid: '', submission: '', bidOpening: '', emd: '', emdAmount: '', pbg: '', eligibility: '', context: '', risks: '',
       ...(l.rfpExtract ? { ...l.rfpExtract.synopsis.values, aiTags: l.rfpExtract.synopsis.tags, rfpFile: l.rfpExtract.fileName } : {}) } };
     return { selId: state.synopses[0]?.id, draft: null };
   });
@@ -39,6 +41,21 @@ export default function RfpSynopsis() {
   const [note, setNote] = useState('');
   const [toast, setToast] = useState('');
   const [rfpSession, setRfpSession] = useState(null);
+  const [leadRfp, setLeadRfp] = useState(init.draft ? 'loading' : 'ready');
+
+  // a new synopsis continues the RFP uploaded with the lead, instead of starting a second record
+  const loadLeadRfp = async () => {
+    if (!init.draft) return;
+    setLeadRfp('loading');
+    try {
+      const found = await rfpService.openForLead(init.draft.leadId);
+      if (found) setDraft((d) => d && draftFromRfp(d, found.rfp, found.fields));
+      setLeadRfp('ready');
+    } catch {
+      setLeadRfp('failed');
+    }
+  };
+  useEffect(() => { loadLeadRfp(); }, []); // eslint-disable-line
 
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3000); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { if (params.get('lead')) setParams({}); }, []); // eslint-disable-line
@@ -140,7 +157,13 @@ export default function RfpSynopsis() {
           })}
         </section>
 
-        {edit ? (
+        {draft && leadRfp !== 'ready' ? (
+          <section className="panel empty">
+            {leadRfp === 'loading'
+              ? <p className="muted">Loading the RFP uploaded with this lead…</p>
+              : <div className="warn row between wrap gap8" role="alert"><span>Could not load the RFP uploaded with this lead.</span><button className="btn sm" onClick={loadLeadRfp}>Retry</button></div>}
+          </section>
+        ) : edit ? (
           <section className="panel col gap16">
             <div className="row between wrap gap8">
               <div>

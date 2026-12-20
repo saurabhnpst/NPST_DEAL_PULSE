@@ -4,6 +4,7 @@ import { unwrapApiBody } from '../api/unwrap.js';
 import { uploadFile } from './documentService.js';
 import { PORTAL_TO_UI, reviewFields, uiValueForExtractedField } from '../mappers/rfpExtractionMapper.js';
 import { isAiFilled, needsReview } from '../lib/aiReview.ts';
+import { rfpWithoutSynopsis } from '../lib/synopsisDraft.ts';
 
 const PDF_DONE = new Set(['completed', 'partial', 'failed']);
 const PDF_ACTIVE = new Set(['pending', 'processing']);
@@ -109,6 +110,15 @@ export const rfpService = {
     if (!latest) return null;
     const fields = await rfpService.listExtractedFields(rfpId, latest.id);
     return { versionId: latest.id, fields: Array.isArray(fields) ? fields : fields?.data ?? [] };
+  },
+
+  /** The RFP uploaded for a lead that has no synopsis yet, with its extracted fields; null when there is none. */
+  openForLead: async (leadId) => {
+    const body = await call(`${endpoints.rfps}/lead/${leadId}`);
+    const rfp = rfpWithoutSynopsis(Array.isArray(body) ? body : body?.data ?? []);
+    if (!rfp) return null;
+    const latest = await rfpService.latestFields(rfp.id);
+    return { rfp, fields: latest?.fields ?? [] };
   },
 
   listConfirmedFields: (rfpId) => call(endpoints.rfpConfirmedFields(rfpId)),

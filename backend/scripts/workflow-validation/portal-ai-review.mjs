@@ -1,5 +1,5 @@
-// Portal check in headless Edge: RFP upload → pdf.js and tesseract.js → AI fields and product mapping → new lead.
-// The RFP has a scanned page with the contact details. Creates one synthetic lead.
+// Portal check in headless Edge: RFP upload → pdf.js and tesseract.js → AI fields and product mapping → new lead → synopsis → deal.
+// The RFP has a scanned page with the contact details. Creates one synthetic lead and one deal.
 // AI=on: AI-filled fields must be accepted or cleared before saving, AI requirements wait for a decision (makes real calls to the provider).
 // AI=blocked: AI is on, but the RFP is not one of the known synthetic ones, so nothing may be sent. AI=off: AI is switched off.
 // Usage (from backend/): AI=on|blocked|off SYNTH_NAME=... node scripts/workflow-validation/portal-ai-review.mjs <run folder>
@@ -60,6 +60,19 @@ try{const P=await open('sales');await P.go('/leads?new=1');await P.wait(M,'new l
  await accept("[aria-label='Products found in the RFP']",10);await sleep(1500);ok('the products are accepted with one click each',await P.ev("[...document.querySelectorAll('[data-mapped-product]')].every(e=>/Accepted/.test(e.innerText))"),await P.ev("[...document.querySelectorAll('[data-mapped-product]')].map(e=>e.innerText.replace(/\\s+/g,' ')).join(' | ')"));
  if(MODE==='on'&&await P.ev("!!__t.btn('Keep, no product')")){const open=()=>P.ev("__t.txt().split('Not sent to Pre-Sales until you decide').length-1");const a=await open();await click(P,'Keep, no product');await sleep(800);ok('a requirement can be kept without a product',await open()<=a&&await says(P,'Kept, no product'));}
  await P.shot('ai-'+MODE);await click(P,'Save',M);const saved=await says(P,'Lead saved');ok('the lead is saved and the RFP is linked',saved&&!await P.ev("__t.txt().includes('linking the RFP failed')"),saved?'':await P.ev("document.querySelector('.err')?.innerText||''"));
- const l=[...new Set(logs[P.s])].filter(x=>!/^401 \/api\/me|favicon|^404 .*\/leads\/[^\/]+\/qualification$|^403 \/api\/v1\/approvals$|^409 .*\/attachments$/.test(x));ok('no page errors or failed calls',l.length===0,l.slice(0,6).join(' | '));
+ // the synopsis continues the same RFP record, and the deal gets every accepted product
+ const api=async(Q,p)=>{const x=await Q.ev("fetch('/api/v1"+p+"',{credentials:'include'}).then(r=>r.json())");return x.data??x};const list=x=>Array.isArray(x)?x:x.items??x.data??[];
+ const lead=list(await api(P,'/leads')).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];const rfp=list(await api(P,'/rfps/lead/'+lead.id))[0];const products=got.split(',').filter(x=>x!=='—');
+ await P.go('/leads');await P.go('/rfp?lead='+lead.id);await P.wait("__t.lab('Scope summary')",'synopsis form');await sleep(800);
+ ok('the synopsis opens the RFP uploaded with the lead',await P.ev("__t.txt().includes("+JSON.stringify(rfp.id)+")"));const sy=async l=>P.ev("__t.lab("+JSON.stringify(l)+")?.value||''");
+ const syn={products:await sy('Products involved'),ref:await sy('RFP reference'),submission:await sy('Submission')};ok('the synopsis has all lead products and the RFP details',syn.products===products.join(', ')&&!!syn.ref&&(MODE==='blocked'||syn.submission==='2027-02-05'),JSON.stringify(syn));
+ if(MODE==='on'){await P.wait("document.querySelector("+JSON.stringify(PANEL)+")",'synopsis AI review');await accept(PANEL,40);ok('the AI fields of the synopsis can be accepted',await says(P,'all reviewed'));}
+ for(const [l,x] of [['Scope summary','Synthetic scope'],['Submission','2027-02-05']])if(!await sy(l))await set(P,l,x);
+ await set(P,'Estimated deal size','5000000');await set(P,'Client context','Synthetic context');await set(P,'Pre-Sales person',String(users.find(u=>u.roles.includes('presales')).userId));await P.shot('ai-synopsis-'+MODE);
+ await click(P,'Submit to Pre-Sales');ok('Sales submits the synopsis',await says(P,'Waiting for Pre-Sales'));ok('the lead still has one RFP record',list(await api(P,'/rfps/lead/'+lead.id)).length===1);
+ const pre=await open('presales');await pre.go('/rfp');await pre.wait("document.querySelector('.qitem')",'queue');const st=await pre.ev("fetch('/api/v1/rfps/"+rfp.id+"/accept',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:'{}'}).then(async r=>[r.status,await r.json()])");
+ const oppId=(st[1].data??st[1]).opportunityId;ok('Pre-Sales accepts and the deal is created',st[0]<300&&/^OPP-/.test(oppId||''),st[0]+' '+oppId);
+ const opp=await api(P,'/opportunities/'+oppId);const on=(opp.products||[]).map(p=>p.productTsp);ok('the deal has every product of the lead',on.join()===products.join(),on.join());
+ const l=[...new Set([...logs[P.s],...logs[pre.s]])].filter(x=>!/^401 \/api\/me|favicon|^404 .*\/leads\/[^\/]+\/qualification$|^403 \/api\/v1\/approvals$|^409 .*\/attachments$/.test(x));ok('no page errors or failed calls',l.length===0,l.slice(0,6).join(' | '));
 }catch(x){fail++;console.log('STOPPED:',x.message);for(const [,l] of Object.entries(logs))console.log('  log',[...new Set(l)].slice(-6).join(' | '))}
 console.log('\nUI RESULT pass='+pass+' fail='+fail);await send('Browser.close').catch(()=>{});br.kill();process.exit(fail?1:0);

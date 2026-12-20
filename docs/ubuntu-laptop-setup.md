@@ -44,7 +44,7 @@ sudo systemctl restart mysql
 ```bash
 git clone https://github.com/saurabhnpst/NPST_DEAL_PULSE && cd NPST_DEAL_PULSE
 git switch integration        # until the pull request is merged; then use main
-npm ci && npm --prefix backend ci && npm --prefix frontend ci
+npm --prefix backend ci && npm --prefix frontend ci    # not in the top folder: it fails on a missing tool (husky)
 ```
 
 Never copy `node_modules` from Windows.
