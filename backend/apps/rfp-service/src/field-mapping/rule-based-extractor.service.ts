@@ -53,7 +53,8 @@ export class RuleBasedExtractorService implements FieldExtractionProvider {
             }
             const index = match.index ?? 0;
             const raw = (match[1] ?? match[0]).replace(/\s+/g, ' ').trim();
-            if (raw.length < 2) {
+            // an address or a date is not an organisation
+            if (raw.length < 2 || (field.fieldKey === 'issuer_name' && /^\d/.test(raw))) {
               continue;
             }
             if (

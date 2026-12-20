@@ -23,6 +23,13 @@ describe('RuleBasedExtractorService', () => {
     expect(results[0].metadata?.provider).toBe('rule-based-v1');
   });
 
+  it('stops at the end of the issuer name', () => {
+    const name = (text: string) => extractor.extract([{ pageNumber: 1, text }], [{ fieldKey: 'issuer_name', patterns: ['(?:issued by)[:\\s\\-]*(.{3,120})'] }])[0]?.value;
+    expect(name('Issued by: Example Cooperative Bank Ltd Last date for bid submission: 15 January 2027')).toBe('Example Cooperative Bank Ltd');
+    expect(name('Issued by: State Bank of Example 1. The bidder shall provide a switch')).toBe('State Bank of Example');
+    expect(name('Issued by: Somebody Else 2027')).toBe('Somebody Else 2027');
+  });
+
   it('does not extract portal from arrangements substring (synthetic regression)', () => {
     const pages = [{ pageNumber: 1, text: SYNTHETIC_UNIFIED_PAYMENTS_PAGE_TEXT }];
     const results = extractor.extract(pages, [

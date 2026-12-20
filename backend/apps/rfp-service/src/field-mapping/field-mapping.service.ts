@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { RfpFieldMappingConfig } from '../entities/rfp-field-mapping-config.entity';
+import { FieldMapping, LEAD_FIELDS } from './lead-fields';
+import { datesIn } from './value-evidence';
 
 @Injectable()
 export class FieldMappingService {
@@ -10,11 +12,11 @@ export class FieldMappingService {
     private readonly mappingRepo: Repository<RfpFieldMappingConfig>,
   ) {}
 
-  async listActiveMappings(): Promise<RfpFieldMappingConfig[]> {
-    return this.mappingRepo.find({
-      where: { active: true },
-      order: { fieldKey: 'ASC' },
-    });
+  /** Tender fields from the database plus the lead fields; a database row with the same key wins. */
+  async listActiveMappings(): Promise<FieldMapping[]> {
+    const rows = await this.mappingRepo.find({ order: { fieldKey: 'ASC' } });
+    const known = new Set(rows.map((row) => row.fieldKey));
+    return [...rows.filter((row) => row.active), ...LEAD_FIELDS.filter((field) => !known.has(field.fieldKey))];
   }
 
   validateValueForType(
@@ -44,7 +46,9 @@ export class FieldMappingService {
         return { valid: true, normalized: String(num) };
       }
       case 'date': {
-        const parsed = Date.parse(trimmed);
+        // the written day, not a moment in the server's time zone (that could be saved as the day before)
+        const days = [...datesIn(trimmed)];
+        const parsed = Date.parse(days.length === 1 ? days[0] : trimmed);
         if (Number.isNaN(parsed)) {
           return { valid: false, reason: 'INVALID_DATE' };
         }

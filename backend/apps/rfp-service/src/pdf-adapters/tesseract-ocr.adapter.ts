@@ -7,12 +7,11 @@ import {
   PdfToolUnavailableError,
 } from '../common/exceptions/pdf-processing.errors';
 import { runProcess } from './safe-process.util';
+import { OcrPageResult, recognizeWithTesseractJs } from './tesseract-js.recognizer';
 
-export interface OcrPageResult {
-  text: string;
-  confidence: number | null;
-}
+export { OcrPageResult };
 
+/** OCR of one page image: tesseract.js by default, or the Tesseract program when TESSERACT_BINARY_PATH is set. */
 @Injectable()
 export class TesseractOcrAdapter {
   private readonly logger = new Logger(TesseractOcrAdapter.name);
@@ -23,7 +22,8 @@ export class TesseractOcrAdapter {
   }
 
   async recognizeImage(imagePath: string): Promise<OcrPageResult> {
-    const binary = this.config.tesseractBinaryPath;
+    const { tesseractBinaryPath: binary, tesseractLang, tesseractTimeoutMs } = this.config;
+    if (!binary) return recognizeWithTesseractJs(imagePath, tesseractLang, tesseractTimeoutMs);
     const outputBase = `${imagePath}.ocr`;
 
     try {

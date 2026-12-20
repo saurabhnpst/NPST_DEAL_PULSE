@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { PDF_PROCESSING_STATUS } from '../common/constants/pdf-processing-status.constants';
-import { REQUIREMENT_JOB_STATUS } from '../common/constants/rfp-requirement.constants';
+import { EXTRACTION_METHOD, REQUIREMENT_JOB_STATUS } from '../common/constants/rfp-requirement.constants';
 import { PdfTextNotReadyError } from '../common/exceptions/information-extraction.errors';
 import { RequirementMappingConfig } from '../config/requirement-mapping.config';
 import { RfpPdfPageText } from '../entities/rfp-pdf-page-text.entity';
@@ -12,12 +12,18 @@ import { RfpRequirementMappingJob } from '../entities/rfp-requirement-mapping-jo
 import { RfpRequirementRecord } from '../entities/rfp-requirement.entity';
 import { RfpRequirementSuggestion } from '../entities/rfp-requirement-suggestion.entity';
 import { PageTextInput } from '../field-mapping/extraction-provider.interface';
-import { LlmError } from '../llm/llm.errors';
+import { LlmError, llmErrorCode } from '../llm/llm.errors';
 import { chunkPages, LlmRequirementExtractorService } from './llm-requirement-extractor.service';
 import { SuggestionDraft } from './llm-product-suggester.service';
 import { RequirementDraft } from './requirement-draft';
 import { RequirementSuggestionRunner } from './requirement-suggestion-runner';
 import { splitRequirements } from './rule-requirement-splitter';
+
+interface ExtractionResult {
+  drafts: RequirementDraft[];
+  /** Why AI could not read some pages (text rules were used for those); null when there was no problem. */
+  aiProblem: string | null;
+}
 
 export interface RequirementMappingQueuePayload {
   jobId: string;
@@ -54,14 +60,15 @@ export class RequirementMappingExecutionService {
     await this.jobRepo.update(job.id, { status: REQUIREMENT_JOB_STATUS.PROCESSING, startedAt: new Date(), errorCode: null, errorMessage: null });
     try {
       const pages = await this.loadPages(job);
-      const drafts = await this.extract(pages);
+      const { drafts, aiProblem } = await this.extract(job.rfpId, pages);
       const saved = await this.saveRequirements(job, drafts);
-      const run = await this.suggestions.run(saved, this.config.suggestBatchSize);
+      const run = await this.suggestions.run(saved, this.config.suggestBatchSize, { rfpId: job.rfpId, pages });
       await this.saveSuggestions(run.suggestions);
       await this.jobRepo.update(job.id, {
         status: REQUIREMENT_JOB_STATUS.COMPLETED,
         suggestionStatus: run.status,
-        model: run.model,
+        model: run.model ?? (drafts.some((d) => d.method === EXTRACTION_METHOD.LLM) ? this.extractor.modelId() : null),
+        errorCode: aiProblem,
         catalogueSnapshot: run.catalogueSnapshot,
         requirementCount: saved.length,
         completedAt: new Date(),
@@ -93,24 +100,28 @@ export class RequirementMappingExecutionService {
   }
 
   /** LLM per chunk when configured; a chunk whose LLM call fails falls back to the rules. */
-  private async extract(pages: PageTextInput[]): Promise<RequirementDraft[]> {
+  private async extract(rfpId: string, pages: PageTextInput[]): Promise<ExtractionResult> {
     const max = this.config.maxRequirements;
-    if (!this.extractor.isAvailable()) return splitRequirements(pages, max);
+    if (!this.extractor.isAvailable()) return { drafts: splitRequirements(pages, max), aiProblem: null };
     const out: RequirementDraft[] = [];
-    for (const chunk of chunkPages(pages, this.config.chunkChars)) {
-      out.push(...(await this.extractChunk(chunk)));
+    const deadlineAt = this.extractor.newDeadline();
+    let aiProblem: string | null = null;
+    for (const chunk of chunkPages(pages, this.extractor.chunkChars(this.config.chunkChars))) {
+      const result = await this.extractChunk(rfpId, chunk, deadlineAt);
+      out.push(...result.drafts);
+      aiProblem ??= result.aiProblem;
       if (out.length >= max) break;
     }
-    return out.slice(0, max);
+    return { drafts: out.slice(0, max), aiProblem };
   }
 
-  private async extractChunk(chunk: PageTextInput[]): Promise<RequirementDraft[]> {
+  private async extractChunk(rfpId: string, chunk: PageTextInput[], deadlineAt: number): Promise<ExtractionResult> {
     try {
-      return await this.extractor.extractChunk(chunk);
+      return { drafts: await this.extractor.extractChunk(rfpId, chunk, deadlineAt), aiProblem: null };
     } catch (error) {
-      const code = error instanceof LlmError ? error.code : 'LLM_ERROR';
+      const code = llmErrorCode(error);
       this.logger.warn(`Requirement extraction chunk failed (${code}); using rule-based extraction for pages ${chunk[0]?.pageNumber}-${chunk[chunk.length - 1]?.pageNumber}`);
-      return splitRequirements(chunk, Number.MAX_SAFE_INTEGER);
+      return { drafts: splitRequirements(chunk, Number.MAX_SAFE_INTEGER), aiProblem: code };
     }
   }
 

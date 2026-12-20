@@ -7,9 +7,9 @@ describe('PopplerRasterizerAdapter', () => {
     getOrThrow: () => ({
       ocrDpi: 200,
       popplerTimeoutMs: 1_000,
-      popplerBinaryPath: '',
+      popplerBinaryPath: '/usr/bin/',
     }),
-  } as unknown as ConfigService);
+  } as unknown as ConfigService, {} as never);
 
   afterEach(() => {
     jest.restoreAllMocks();

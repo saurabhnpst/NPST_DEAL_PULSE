@@ -152,6 +152,17 @@ describe('ConfirmedRequirementsService', () => {
     expect(list[0].productTsp).toBe('UPI');
   });
 
+  it('AI-found requirements wait for Sales; rule-found ones are exported as before', async () => {
+    const rule = { ...REQ_BASE, id: 'rule-1', extractionMethod: EXTRACTION_METHOD.RULES };
+    const ids = async (decisions: RfpRequirementDecision[]) =>
+      (await buildService({ rfps: [{ id: REQ_BASE.rfpId, opportunityId: 'OPP-2026-00001' }], job, requirements: [REQ_BASE, rule], decisions })
+        .forOpportunity('OPP-2026-00001')).map((r) => r.id);
+    expect(await ids([])).toEqual(['rule-1']);
+    expect(await ids([decision({ action: DECISION_ACTION.CLEARED, productId: null })])).toEqual(['rule-1']);
+    expect(await ids([decision({ action: DECISION_ACTION.KEPT, productId: null })])).toHaveLength(2);
+    expect(await ids([decision({})])).toHaveLength(2);
+  });
+
   it('ignores suggestion status in output (SM-only mapping)', () => {
     expect(SUGGESTION_STATUS.SUGGESTED).toBeDefined();
     const dto = buildService({}).toDto(REQ_BASE, null, CATALOGUE);

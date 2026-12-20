@@ -1,54 +1,33 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { LlmJsonClient, LlmJsonRequest, LlmJsonResult } from './llm-json.client';
+import { LlmJsonResult, LlmJsonSchema, LlmProviderClient, LlmProviderRequest, LlmUsage } from './llm-json.client';
 import {
-  LlmError,
   LlmInvalidResponseError,
   LlmNotConfiguredError,
+  LlmRateLimitedError,
   LlmRejectedError,
   LlmUnavailableError,
 } from './llm.errors';
+import { defaultSleep, fetchFailure, Sleep, withRetries } from './llm-retry';
 import { OpenRouterConfig } from './openrouter.config';
 
-/** 408 timeout, 409 conflict, 425 too early, 429 rate limit, and provider 5xx are worth retrying. */
-const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
-const BASE_BACKOFF_MS = 1_000;
-/** Upper bound for rate-limit waits so retries stay predictable (no unbounded sleep). */
-export const MAX_RATE_LIMIT_WAIT_MS = 120_000;
+/** 408 timeout, 409 conflict, 425 too early and provider 5xx are worth retrying (429 is handled apart). */
+const RETRYABLE_STATUS = new Set([408, 409, 425, 500, 502, 503, 504]);
+/** OpenRouter accepts at most this many models in one request. */
+const MAX_MODELS = 3;
+const FREE_MODEL = /^[^\s:]+\/[^\s:]+:free$/;
 
-/**
- * Parses OpenRouter rate-limit hints without reading the response body (no secrets).
- * Retry-After is seconds; X-RateLimit-Reset is Unix time in milliseconds per OpenRouter docs.
- */
-export function rateLimitRetryDelayMs(response: Response, nowMs = Date.now()): number | null {
-  const getHeader = response.headers?.get?.bind(response.headers);
-  if (!getHeader) return null;
-  const retryAfter = getHeader('Retry-After');
-  if (retryAfter != null && retryAfter.trim() !== '') {
-    const sec = Number(retryAfter.trim());
-    if (Number.isFinite(sec) && sec >= 0) {
-      return Math.min(sec * 1_000, MAX_RATE_LIMIT_WAIT_MS);
-    }
-  }
-  const reset = getHeader('X-RateLimit-Reset');
-  if (reset != null && reset.trim() !== '') {
-    const resetMs = Number(reset.trim());
-    if (Number.isFinite(resetMs) && resetMs > nowMs) {
-      return Math.min(resetMs - nowMs, MAX_RATE_LIMIT_WAIT_MS);
-    }
-  }
-  return null;
+type HeaderReader = (name: string) => string | null;
+
+/** Retry-After is seconds; X-RateLimit-Reset is Unix time in milliseconds per OpenRouter docs. */
+export function rateLimitRetryDelayMs(header: HeaderReader, nowMs = Date.now()): number | undefined {
+  const retryAfter = header('Retry-After')?.trim();
+  const seconds = retryAfter ? Number(retryAfter) : Number.NaN;
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1_000;
+  const reset = header('X-RateLimit-Reset')?.trim();
+  const resetMs = reset ? Number(reset) : Number.NaN;
+  return Number.isFinite(resetMs) && resetMs > nowMs ? resetMs - nowMs : undefined;
 }
-
-function nextRetryDelayMs(headerMs: number | undefined, exponentialMs: number): number {
-  if (headerMs != null && Number.isFinite(headerMs) && headerMs >= 0) {
-    return Math.min(headerMs, MAX_RATE_LIMIT_WAIT_MS);
-  }
-  return exponentialMs;
-}
-
-type Sleep = (ms: number) => Promise<void>;
-const defaultSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Removes a ```json ... ``` wrapper some models add despite the JSON instruction. */
 export function stripCodeFence(text: string): string {
@@ -56,93 +35,97 @@ export function stripCodeFence(text: string): string {
   return fenced ? fenced[1] : text.trim();
 }
 
-/** Reads `choices[0].message.content` and `model` from an OpenAI-compatible chat response. */
-export function readChatContent(body: unknown): { content: string; model: string | null } {
-  const root = body as { choices?: unknown; model?: unknown } | null;
-  const choices = Array.isArray(root?.choices) ? root?.choices : [];
-  const message = (choices[0] as { message?: { content?: unknown } } | undefined)?.message;
-  if (typeof message?.content !== 'string' || message.content.trim() === '') {
-    throw new LlmInvalidResponseError('empty completion');
+export function parseJsonAnswer(content: unknown): unknown {
+  if (typeof content !== 'string' || content.trim() === '') throw new LlmInvalidResponseError('empty completion');
+  try {
+    return JSON.parse(stripCodeFence(content)) as unknown;
+  } catch {
+    throw new LlmInvalidResponseError('completion is not JSON');
   }
-  return { content: message.content, model: typeof root?.model === 'string' ? root.model : null };
+}
+
+interface ChatBody {
+  model?: unknown;
+  choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown; tool_calls?: Array<{ function?: { arguments?: unknown } } | undefined> } } | undefined>;
+  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; cost?: unknown };
+  error?: { code?: unknown; metadata?: { headers?: Record<string, unknown> } };
+}
+
+const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
+
+function readUsage(body: ChatBody): LlmUsage | null {
+  if (!body.usage) return null;
+  return {
+    promptTokens: Math.round(count(body.usage.prompt_tokens)),
+    completionTokens: Math.round(count(body.usage.completion_tokens)),
+    costUsd: count(body.usage.cost),
+  };
 }
 
 /**
- * OpenRouter chat-completions client (backend only). Asks for a JSON object,
- * retries transient failures with exponential backoff, and never logs the API
- * key, prompts or completions: only status codes, attempt numbers and timings.
+ * OpenRouter chat-completions client (backend only), for free models only: the
+ * model id and every fallback must end in ":free", and the maximum price is 0. Never logs the API key, prompts or completions.
  */
 @Injectable()
-export class OpenRouterClient extends LlmJsonClient {
+export class OpenRouterClient extends LlmProviderClient {
+  readonly name = 'openrouter';
+  readonly sendsDataOut = true;
   private readonly logger = new Logger(OpenRouterClient.name);
   private readonly config: OpenRouterConfig;
+  private charged = false;
 
   constructor(configService: ConfigService, private readonly sleep: Sleep = defaultSleep) {
     super();
     this.config = configService.getOrThrow<OpenRouterConfig>('openRouter');
-    if (this.credentialsPresent() && !this.llmCallsAllowed()) {
-      if (this.config.production) {
-        this.logger.warn(
-          'OpenRouter credentials are set but OPENROUTER_PRIVACY_REVIEWED is not true: AI stays OFF in production',
-        );
-      } else if (!this.config.syntheticE2eEnabled) {
-        this.logger.warn(
-          'OpenRouter credentials are set but OPENROUTER_SYNTHETIC_E2E_ENABLED is not true: AI stays OFF (local synthetic E2E only)',
-        );
-      }
-    }
+    const reason = this.offReason();
+    if (this.config.apiKey && reason) this.logger.warn(`AI stays OFF: ${reason}`);
   }
 
   isConfigured(): boolean {
-    return this.credentialsPresent() && this.llmCallsAllowed();
+    return this.offReason() === null;
   }
 
-  private credentialsPresent(): boolean {
-    return Boolean(this.config.apiKey && this.config.model);
-  }
-
-  /** Production: privacy review only. Non-production: explicit synthetic E2E opt-in only. */
-  private llmCallsAllowed(): boolean {
-    if (!this.credentialsPresent()) return false;
-    if (this.config.production) return this.config.privacyReviewed;
-    return this.config.syntheticE2eEnabled;
+  private offReason(): string | null {
+    const { apiKey, model, production, privacyReviewed, syntheticE2eEnabled } = this.config;
+    if (!apiKey) return 'OPENROUTER_API_KEY is empty';
+    if (!model) return 'OPENROUTER_MODEL is empty';
+    if (!FREE_MODEL.test(model)) return 'OPENROUTER_MODEL is not a free model (it must end in ":free")';
+    if (!this.config.fallbackModels.every((id) => FREE_MODEL.test(id))) return 'OPENROUTER_FALLBACK_MODELS has a model that is not free (each must end in ":free")';
+    if (this.charged) return 'the provider reported a cost for a free model';
+    if (production && !privacyReviewed) return 'OPENROUTER_PRIVACY_REVIEWED is not true';
+    if (!production && !syntheticE2eEnabled) return 'OPENROUTER_SYNTHETIC_E2E_ENABLED is not true';
+    return null;
   }
 
   modelId(): string | null {
     return this.isConfigured() ? this.config.model ?? null : null;
   }
 
-  async completeJson(request: LlmJsonRequest): Promise<LlmJsonResult> {
-    if (!this.isConfigured()) throw new LlmNotConfiguredError();
-    const body = JSON.stringify(this.buildBody(request));
-    let lastError: LlmError = new LlmUnavailableError('no attempt made');
-    let rateLimitHintMs: number | undefined;
-    for (let attempt = 0; attempt <= this.config.maxRetries; attempt++) {
-      if (attempt > 0) {
-        const exponential = BASE_BACKOFF_MS * 2 ** (attempt - 1);
-        await this.sleep(nextRetryDelayMs(rateLimitHintMs, exponential));
-        rateLimitHintMs = undefined;
-      }
-      try {
-        return await this.attempt(body, attempt + 1);
-      } catch (error) {
-        if (!(error instanceof LlmUnavailableError)) throw error;
-        lastError = error;
-        rateLimitHintMs = error.retryAfterMs;
-      }
-    }
-    throw lastError;
+  maxInputChars(): number | null {
+    return null;
   }
 
-  private buildBody(request: LlmJsonRequest): Record<string, unknown> {
+  async completeJson(request: LlmProviderRequest): Promise<LlmJsonResult> {
+    if (!this.isConfigured()) throw new LlmNotConfiguredError();
+    const body = JSON.stringify(this.buildBody(request));
+    const { maxRetries, timeoutMs } = this.config;
+    const { deadlineAt, onAttempt } = request;
+    return withRetries({ maxRetries, timeoutMs, sleep: this.sleep, deadlineAt, onAttempt }, (no, timeout) =>
+      this.attempt(body, no, timeout, request));
+  }
+
+  private buildBody(request: LlmProviderRequest): Record<string, unknown> {
+    const { config } = this;
+    const models = [...new Set([config.model, ...config.fallbackModels])].slice(0, MAX_MODELS);
     return {
-      model: this.config.model,
+      ...(models.length > 1 ? { models } : { model: config.model }),
       temperature: 0,
       max_tokens: request.maxTokens ?? 4_000,
-      response_format: { type: 'json_object' },
+      ...this.answerFormat(request.schema),
       provider: {
-        data_collection: this.config.dataCollection,
-        ...(this.config.zeroDataRetention ? { zdr: true } : {}),
+        data_collection: config.dataCollection,
+        max_price: { prompt: 0, completion: 0 },
+        ...(config.zeroDataRetention ? { zdr: true } : {}),
       },
       messages: [
         { role: 'system', content: request.system },
@@ -151,48 +134,78 @@ export class OpenRouterClient extends LlmJsonClient {
     };
   }
 
-  private async attempt(body: string, attemptNo: number): Promise<LlmJsonResult> {
-    const started = Date.now();
-    const response = await this.post(body);
-    this.logger.log(`OpenRouter attempt=${attemptNo} status=${response.status} ms=${Date.now() - started}`);
-    if (!response.ok) {
-      if (RETRYABLE_STATUS.has(response.status)) {
-        const hint = response.status === 429 || response.status === 503 ? rateLimitRetryDelayMs(response) : null;
-        throw new LlmUnavailableError(
-          `HTTP ${response.status}`,
-          hint ?? undefined,
-        );
-      }
-      throw new LlmRejectedError(response.status);
+  private answerFormat(schema: LlmJsonSchema | undefined): Record<string, unknown> {
+    const { config } = this;
+    if (config.toolAnswers && schema) {
+      const { name, description, schema: parameters } = schema;
+      return { tools: [{ type: 'function', function: { name, description, parameters } }], tool_choice: { type: 'function', function: { name } } };
     }
-    const parsed: unknown = await response.json().catch(() => null);
-    const { content, model } = readChatContent(parsed);
-    try {
-      return { data: JSON.parse(stripCodeFence(content)) as unknown, model: model ?? this.config.model ?? 'unknown' };
-    } catch {
-      throw new LlmInvalidResponseError('completion is not JSON');
-    }
+    return {
+      response_format: config.jsonSchema && schema
+        ? { type: 'json_schema', json_schema: { ...schema, strict: true } }
+        : { type: 'json_object' },
+      ...(config.reasoningEffort ? { reasoning: { effort: config.reasoningEffort, exclude: true } } : {}),
+    };
   }
 
-  private async post(body: string): Promise<Response> {
+  private async attempt(payload: string, attemptNo: number, timeoutMs: number, request: LlmProviderRequest): Promise<LlmJsonResult> {
+    const started = Date.now();
+    const { response, body } = await this.post(payload, timeoutMs);
+    this.logger.log(`OpenRouter attempt=${attemptNo} status=${response.status} ms=${Date.now() - started}`);
+    this.throwOnError(response, body);
+    const model = typeof body?.model === 'string' ? body.model : this.config.model ?? 'unknown';
+    await this.reportUsage(body, model, request);
+    const choice = Array.isArray(body?.choices) ? body.choices[0] : undefined;
+    if (choice?.finish_reason === 'length') throw new LlmInvalidResponseError('the answer was cut off at the token limit');
+    return { data: parseJsonAnswer(choice?.message?.tool_calls?.[0]?.function?.arguments ?? choice?.message?.content), model };
+  }
+
+  private async reportUsage(body: ChatBody | null, model: string, request: LlmProviderRequest): Promise<void> {
+    const usage = body ? readUsage(body) : null;
+    if (!usage) return;
+    if (usage.costUsd > 0) {
+      this.charged = true;
+      this.logger.error('OpenRouter reported a cost for a free model; AI is switched off until restart');
+    }
+    await request.onUsage?.(usage, model);
+  }
+
+  /** OpenRouter can also report an upstream failure inside an HTTP 200 answer. */
+  private throwOnError(response: Response, body: ChatBody | null): void {
+    const status = response.ok ? Number(body?.error?.code ?? (body?.error ? 502 : 200)) : response.status;
+    if (status === 200) return;
+    if (status === 429) {
+      const inBody = body?.error?.metadata?.headers ?? {};
+      const header: HeaderReader = (name) => response.headers?.get(name) ?? (inBody[name] == null ? null : String(inBody[name]));
+      throw new LlmRateLimitedError(rateLimitRetryDelayMs(header));
+    }
+    if (RETRYABLE_STATUS.has(status)) {
+      throw new LlmUnavailableError(`HTTP ${status}`, rateLimitRetryDelayMs((name) => response.headers?.get(name) ?? null));
+    }
+    throw new LlmRejectedError(status);
+  }
+
+  /** The time limit also covers reading the answer. */
+  private async post(body: string, timeoutMs: number): Promise<{ response: Response; body: ChatBody | null }> {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${this.config.apiKey}`,
+      'Content-Type': 'application/json',
+    };
+    if (this.config.httpReferer) headers['HTTP-Referer'] = this.config.httpReferer;
+    if (this.config.xTitle) headers['X-Title'] = this.config.xTitle;
     try {
-      const headers: Record<string, string> = {
-        Authorization: `Bearer ${this.config.apiKey}`,
-        'Content-Type': 'application/json',
-      };
-      if (this.config.httpReferer) headers['HTTP-Referer'] = this.config.httpReferer;
-      if (this.config.xTitle) headers['X-Title'] = this.config.xTitle;
-      return await fetch(`${this.config.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers,
-        body,
-        signal: AbortSignal.timeout(this.config.timeoutMs),
+      const response = await fetch(`${this.config.baseUrl}/chat/completions`, {
+        method: 'POST', headers, body, signal: AbortSignal.timeout(timeoutMs),
       });
+      const parsed: unknown = await response.json().catch((error: unknown) => {
+        if (error instanceof SyntaxError) return null;
+        throw error;
+      });
+      return { response, body: parsed && typeof parsed === 'object' ? (parsed as ChatBody) : null };
     } catch (error) {
-      const name = error instanceof Error ? error.name : 'Error';
-      const reason = name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network error';
-      this.logger.warn(`OpenRouter request failed (${reason})`);
-      throw new LlmUnavailableError(reason);
+      const failure = fetchFailure(error);
+      this.logger.warn(`OpenRouter request failed (${failure.message})`);
+      throw failure;
     }
   }
 }

@@ -10,6 +10,7 @@ import {
   PdfToolTimeoutError,
   PdfToolUnavailableError,
 } from '../common/exceptions/pdf-processing.errors';
+import { PdfJsPageRenderer } from './pdfjs-page-renderer';
 import { runProcess } from './safe-process.util';
 
 @Injectable()
@@ -17,7 +18,7 @@ export class PopplerRasterizerAdapter {
   private readonly logger = new Logger(PopplerRasterizerAdapter.name);
   private readonly config: PdfProcessingConfig;
 
-  constructor(configService: ConfigService) {
+  constructor(configService: ConfigService, private readonly pdfJsRenderer: PdfJsPageRenderer) {
     this.config = configService.getOrThrow<PdfProcessingConfig>('pdfProcessing');
   }
 
@@ -56,6 +57,7 @@ export class PopplerRasterizerAdapter {
     pageNumber: number,
     workDir: string,
   ): Promise<string> {
+    if (!this.config.popplerBinaryPath) return this.renderWithPdfJs(pdfPath, pageNumber, workDir);
     const pdftoppm = this.resolveBinary('pdftoppm');
     const outputPrefix = join(workDir, `page-${pageNumber}`);
 
@@ -97,6 +99,14 @@ export class PopplerRasterizerAdapter {
       }
       throw error;
     }
+  }
+
+  private async renderWithPdfJs(pdfPath: string, pageNumber: number, workDir: string): Promise<string> {
+    const { ocrDpi, popplerTimeoutMs } = this.config;
+    const png = await this.pdfJsRenderer.renderToPng(await fs.readFile(pdfPath), pageNumber, ocrDpi, popplerTimeoutMs);
+    const imagePath = join(workDir, `page-${pageNumber}.png`);
+    await fs.writeFile(imagePath, png);
+    return imagePath;
   }
 
   async withPdfTempFile<T>(

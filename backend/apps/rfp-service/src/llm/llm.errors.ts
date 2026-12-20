@@ -9,23 +9,51 @@ export class LlmError extends Error {
   }
 }
 
-/** OPENROUTER_API_KEY or OPENROUTER_MODEL is missing. */
+/** AI is switched off, or its key / model is missing or not allowed. */
 export class LlmNotConfiguredError extends LlmError {
   constructor() {
-    super('LLM_NOT_CONFIGURED', 'AI assistance is not configured (OPENROUTER_API_KEY / OPENROUTER_MODEL)');
+    super('LLM_NOT_CONFIGURED', 'AI assistance is off or not configured');
   }
 }
 
 /** Timeout, network error, rate limit or provider 5xx, after all retries. */
 export class LlmUnavailableError extends LlmError {
-  /** Bounded wait hint from Retry-After or X-RateLimit-Reset, when safe to parse. */
+  /** Wait hint from Retry-After or X-RateLimit-Reset, when safe to parse. */
   readonly retryAfterMs?: number;
 
-  constructor(detail: string, retryAfterMs?: number) {
-    super('LLM_UNAVAILABLE', `AI provider unavailable: ${detail}`);
+  constructor(detail: string, retryAfterMs?: number, code = 'LLM_UNAVAILABLE') {
+    super(code, `AI provider unavailable: ${detail}`);
     if (retryAfterMs != null && Number.isFinite(retryAfterMs) && retryAfterMs >= 0) {
       this.retryAfterMs = retryAfterMs;
     }
+  }
+}
+
+/** The provider's request limit (per minute or per day) is used up. */
+export class LlmRateLimitedError extends LlmUnavailableError {
+  constructor(retryAfterMs?: number) {
+    super('rate limit reached', retryAfterMs, 'LLM_RATE_LIMITED');
+  }
+}
+
+/** This RFP has used all the AI calls it may make in a day. */
+export class LlmCallLimitError extends LlmError {
+  constructor(limit: number) {
+    super('LLM_CALL_LIMIT', `This RFP has used its ${limit} AI calls for today`);
+  }
+}
+
+/** The prompt is larger than one request may be. */
+export class LlmRequestTooLargeError extends LlmError {
+  constructor() {
+    super('LLM_REQUEST_TOO_LARGE', 'The text is too long for one AI request');
+  }
+}
+
+/** RFP text may not be sent to this provider. */
+export class LlmRfpNotAllowedError extends LlmError {
+  constructor() {
+    super('LLM_RFP_NOT_ALLOWED', 'Only the synthetic test RFPs may be sent to the AI provider');
   }
 }
 
@@ -42,3 +70,5 @@ export class LlmInvalidResponseError extends LlmError {
     super('LLM_INVALID_RESPONSE', `AI response was not valid: ${detail}`);
   }
 }
+
+export const llmErrorCode = (error: unknown): string => (error instanceof LlmError ? error.code : 'LLM_ERROR');

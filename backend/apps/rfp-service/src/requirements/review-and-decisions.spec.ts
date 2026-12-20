@@ -4,6 +4,7 @@ import { CatalogueProduct, CatalogueUnavailableError } from '../clients/catalogu
 import { LlmUnavailableError } from '../llm/llm.errors';
 import { RequirementDecisionService } from './requirement-decision.service';
 import { RequirementReviewService } from './requirement-review.service';
+import { suggestByName } from './product-name-match';
 import { RequirementSuggestionRunner } from './requirement-suggestion-runner';
 
 const RFP = 'aaaa0001-0000-4000-8000-000000000001';
@@ -65,6 +66,12 @@ describe('Sales Manager decisions', () => {
     expect(cleared.saved[0]).toMatchObject({ action: 'CLEARED', productId: null });
   });
 
+  it('keep records a reviewed requirement without a product', async () => {
+    const { service, saved } = decisionSetup(null);
+    await service.decide(RFP, REQ, { action: 'KEEP' }, 'user-1');
+    expect(saved[0]).toMatchObject({ action: 'KEPT', productId: null, decidedBy: 'user-1' });
+  });
+
   it('refuses products / modules outside the active catalogue', async () => {
     await expect(decisionSetup(AI_UPI).service.decide(RFP, REQ, { action: 'SELECT', productId: '999' }, 'u')).rejects.toBeInstanceOf(ConflictException);
     await expect(decisionSetup(AI_UPI).service.decide(RFP, REQ, { action: 'SELECT', productId: '11', moduleId: '101' }, 'u')).rejects.toBeInstanceOf(ConflictException);
@@ -85,23 +92,32 @@ describe('Sales Manager decisions', () => {
 });
 
 describe('Suggestion runner', () => {
-  const reqs = [{ id: 'r1', requirementText: 'UPI switch', category: null }, { id: 'r2', requirementText: 'BBPS', category: null }] as never[];
-  const build = (configured: boolean, catalogue: jest.Mock, batch: jest.Mock) =>
+  const reqs = [{ id: 'r1', requirementText: 'UPI switch', category: null }, { id: 'r2', requirementText: 'Daily reports', category: null }] as never[];
+  const SOURCE = { rfpId: RFP, pages: [] };
+  const build = (configured: boolean, catalogue: jest.Mock, batch: jest.Mock, suggestionsOff = false) =>
     new RequirementSuggestionRunner(
-      { isConfigured: () => configured, modelId: () => (configured ? 'test/model' : null) } as never,
+      { isConfigured: (purpose: string) => configured && !(suggestionsOff && purpose === 'suggestions'), modelId: () => (configured ? 'test/model' : null), newDeadline: () => 0 } as never,
       { activeCatalogue: catalogue } as never,
       { suggestBatch: batch } as never,
     );
 
-  it('AI not configured: every requirement is left for manual mapping', async () => {
-    const run = await build(false, jest.fn(), jest.fn()).run(reqs, 10);
+  it('AI not configured: a requirement that names a product gets it, the rest are left for manual mapping', async () => {
+    const run = await build(false, jest.fn().mockResolvedValue(CATALOGUE), jest.fn()).run(reqs, 10, SOURCE);
     expect(run.status).toBe(SUGGESTION_RUN_STATUS.AI_NOT_CONFIGURED);
-    expect([...run.suggestions.values()].every((s) => s.status === SUGGESTION_STATUS.NOT_AVAILABLE)).toBe(true);
+    expect(run.suggestions.get('r1')).toMatchObject({ status: SUGGESTION_STATUS.SUGGESTED, productId: '8', productName: 'UPI', model: null, confidence: null });
+    expect(run.suggestions.get('r2')).toMatchObject({ status: SUGGESTION_STATUS.NOT_AVAILABLE });
+  });
+
+  it('only suggestions switched off: says so, without an AI call', async () => {
+    const batch = jest.fn();
+    const run = await build(true, jest.fn().mockRejectedValue(new CatalogueUnavailableError('x')), batch, true).run(reqs, 10, SOURCE);
+    expect(run.status).toBe(SUGGESTION_RUN_STATUS.SUGGESTIONS_OFF);
+    expect(batch).not.toHaveBeenCalled();
   });
 
   it('catalogue unreachable: no AI call is made', async () => {
     const batch = jest.fn();
-    const run = await build(true, jest.fn().mockRejectedValue(new CatalogueUnavailableError('x')), batch).run(reqs, 10);
+    const run = await build(true, jest.fn().mockRejectedValue(new CatalogueUnavailableError('x')), batch).run(reqs, 10, SOURCE);
     expect(run.status).toBe(SUGGESTION_RUN_STATUS.CATALOGUE_UNAVAILABLE);
     expect(batch).not.toHaveBeenCalled();
   });
@@ -110,11 +126,27 @@ describe('Suggestion runner', () => {
     const batch = jest.fn()
       .mockResolvedValueOnce(new Map([[1, { status: SUGGESTION_STATUS.SUGGESTED, productId: '8' }]]))
       .mockRejectedValueOnce(new LlmUnavailableError('timeout'));
-    const run = await build(true, jest.fn().mockResolvedValue(CATALOGUE), batch).run(reqs, 1);
+    const run = await build(true, jest.fn().mockResolvedValue(CATALOGUE), batch).run(reqs, 1, SOURCE);
     expect(run.status).toBe(SUGGESTION_RUN_STATUS.PARTIAL);
     expect(run.suggestions.get('r1')).toMatchObject({ status: SUGGESTION_STATUS.SUGGESTED });
     expect(run.suggestions.get('r2')).toMatchObject({ status: SUGGESTION_STATUS.NOT_AVAILABLE, rationale: expect.stringContaining('LLM_UNAVAILABLE') });
     expect(run.catalogueSnapshot).toEqual([{ id: '8', name: 'UPI', modules: [{ id: '101', name: 'Test Module A' }] }, { id: '11', name: 'BBPS', modules: [] }]);
+  });
+});
+
+describe('suggestByName', () => {
+  const product = (id: string, name: string): CatalogueProduct => ({ id, name, description: null, active: true, modules: [] });
+  const catalogue = [product('1', 'UPI'), product('2', 'BBPS'), product('3', 'Superapp')];
+  const named = (text: string) => suggestByName(text, catalogue);
+
+  it('finds whole names in any case and spacing', () => {
+    expect(named('Support upi collect requests')).toMatchObject({ productId: '1', evidence: 'upi', ambiguous: false });
+    expect(named('One Super App for all')).toMatchObject({ productId: '3', evidence: 'Super App' });
+  });
+
+  it('takes the first of several and says it is ambiguous; never guesses', () => {
+    expect(named('BBPS billers paid through UPI')).toMatchObject({ productId: '2', ambiguous: true, rationale: expect.stringContaining('BBPS and UPI') });
+    expect(named('The occupier pays bills with digital payments')).toBeNull();
   });
 });
 

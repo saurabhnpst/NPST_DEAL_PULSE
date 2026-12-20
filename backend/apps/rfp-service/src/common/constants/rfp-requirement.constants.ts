@@ -13,6 +13,8 @@ export const SUGGESTION_RUN_STATUS = {
   SUGGESTED: 'SUGGESTED',
   PARTIAL: 'PARTIAL',
   AI_NOT_CONFIGURED: 'AI_NOT_CONFIGURED',
+  /** AI reads requirements, but product suggestions are switched off. */
+  SUGGESTIONS_OFF: 'SUGGESTIONS_OFF',
   AI_FAILED: 'AI_FAILED',
   CATALOGUE_UNAVAILABLE: 'CATALOGUE_UNAVAILABLE',
   NO_REQUIREMENTS: 'NO_REQUIREMENTS',
@@ -62,11 +64,13 @@ export const DECISION_ACTION = {
   MANUAL: 'MANUAL',
   /** Rejected the AI suggestion; requirement left without a product. */
   REJECTED: 'REJECTED',
+  /** Reviewed: a real requirement, kept without a product. */
+  KEPT: 'KEPT',
   /** Cleared an earlier decision: back to "not filled". */
   CLEARED: 'CLEARED',
 } as const;
 export type DecisionAction = (typeof DECISION_ACTION)[keyof typeof DECISION_ACTION];
 
 /** What the Sales Manager sends; the server derives ACCEPTED / CHANGED / MANUAL from it. */
-export const DECISION_REQUEST = ['ACCEPT', 'SELECT', 'REJECT', 'CLEAR'] as const;
+export const DECISION_REQUEST = ['ACCEPT', 'SELECT', 'REJECT', 'KEEP', 'CLEAR'] as const;
 export type DecisionRequest = (typeof DECISION_REQUEST)[number];

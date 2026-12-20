@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import {
   DECISION_ACTION,
+  EXTRACTION_METHOD,
   REQUIREMENT_JOB_STATUS,
 } from '../common/constants/rfp-requirement.constants';
 import { CatalogueClient, CatalogueProduct, CatalogueUnavailableError } from '../clients/catalogue.client';
@@ -17,6 +18,10 @@ import {
 
 const SELECTING_ACTIONS: string[] = [DECISION_ACTION.ACCEPTED, DECISION_ACTION.CHANGED, DECISION_ACTION.MANUAL];
 const ASSIGNMENT_TITLE_MAX = 255;
+
+/** Requirements found by AI go to Pre-Sales only after Sales has decided on them; rule-found ones always go. */
+const isReviewed = (requirement: RfpRequirementRecord, decision: RfpRequirementDecision | undefined): boolean =>
+  requirement.extractionMethod !== EXTRACTION_METHOD.LLM || (!!decision && decision.action !== DECISION_ACTION.CLEARED);
 
 const normalizeOpp = (opportunityId: string) => opportunityId.trim().toUpperCase();
 
@@ -92,7 +97,9 @@ export class ConfirmedRequirementsService {
       where: { requirementId: In(ids), supersededAt: IsNull() },
     });
     const decisionBy = new Map(decisions.map((d) => [d.requirementId, d]));
-    return requirements.map((req) => this.toDto(req, decisionBy.get(req.id) ?? null, catalogue));
+    return requirements
+      .filter((req) => isReviewed(req, decisionBy.get(req.id)))
+      .map((req) => this.toDto(req, decisionBy.get(req.id) ?? null, catalogue));
   }
 
   toDto(

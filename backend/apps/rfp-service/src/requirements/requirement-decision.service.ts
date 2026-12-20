@@ -69,6 +69,8 @@ export class RequirementDecisionService {
     switch (dto.action) {
       case 'CLEAR':
         return { action: DECISION_ACTION.CLEARED, selection: null };
+      case 'KEEP':
+        return { action: DECISION_ACTION.KEPT, selection: null };
       case 'REJECT':
         if (!suggested) throw new ConflictException('There is no AI suggestion to reject');
         return { action: DECISION_ACTION.REJECTED, selection: null };

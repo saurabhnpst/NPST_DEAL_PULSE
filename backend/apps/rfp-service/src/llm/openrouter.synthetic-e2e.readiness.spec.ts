@@ -10,11 +10,14 @@ import { LlmNotConfiguredError } from './llm.errors';
 const BASE: OpenRouterConfig = {
   apiKey: 'test-key',
   baseUrl: 'https://openrouter.test/api/v1',
-  model: 'test/model',
+  model: 'test/model:free',
+  fallbackModels: [],
   timeoutMs: 5_000,
   maxRetries: 0,
   dataCollection: 'deny',
   zeroDataRetention: false,
+  jsonSchema: true,
+  toolAnswers: false,
   privacyReviewed: false,
   production: false,
   syntheticE2eEnabled: true,
@@ -58,10 +61,14 @@ describe('OpenRouter live connectivity (manual only — do not run in CI)', () =
         apiKey: process.env.OPENROUTER_API_KEY?.trim(),
         baseUrl: (process.env.OPENROUTER_BASE_URL?.trim() || 'https://openrouter.ai/api/v1').replace(/\/$/, ''),
         model: process.env.OPENROUTER_MODEL?.trim(),
+        fallbackModels: [],
         timeoutMs: 30_000,
         maxRetries: 1,
         dataCollection: 'deny',
-        zeroDataRetention: false,
+        zeroDataRetention: process.env.OPENROUTER_ZDR?.trim() === 'true',
+        jsonSchema: true,
+        toolAnswers: false,
+        reasoningEffort: process.env.OPENROUTER_REASONING_EFFORT?.trim() || undefined,
         privacyReviewed: false,
         production: false,
         syntheticE2eEnabled: true,
@@ -76,7 +83,7 @@ describe('OpenRouter live connectivity (manual only — do not run in CI)', () =
     const result = await llm.completeJson({
       system: 'Reply with JSON only: {"ok":true}',
       user: 'Synthetic connectivity probe. No customer data.',
-      maxTokens: 64,
+      maxTokens: 1_000,
     });
     expect(result.data).toEqual({ ok: true });
   });

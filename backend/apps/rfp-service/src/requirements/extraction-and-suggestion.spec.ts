@@ -15,6 +15,7 @@ const CATALOGUE: CatalogueProduct[] = [
 const llmReturning = (data: unknown) => ({
   isConfigured: () => true,
   modelId: () => 'test/model',
+  providerId: () => 'openrouter-llm-v1',
   completeJson: jest.fn().mockResolvedValue({ data, model: 'test/model' }),
 });
 
@@ -65,7 +66,7 @@ describe('LLM requirement extraction', () => {
       { text: 'Integrate with CBS', pageNumber: 5, category: 'made-up', evidence: 'not in the page' },
       { text: 'Requirement from a page we never sent', pageNumber: 99 },
     ] });
-    const out = await new LlmRequirementExtractorService(llm as never).extractChunk(pages);
+    const out = await new LlmRequirementExtractorService(llm as never).extractChunk('rfp-1', pages, 0);
     expect(out).toEqual([
       expect.objectContaining({ clauseRef: '5.1', category: 'integration', evidence: 'over ISO 8583', textStatus: 'VERIFIED', method: 'LLM' }),
       expect.objectContaining({ text: 'Integrate with CBS', category: null, evidence: null, textStatus: 'UNVERIFIED' }),
@@ -113,7 +114,7 @@ describe('AI product/module suggestions (catalogue validation)', () => {
 
   it('sends the live catalogue to the model', async () => {
     const llm = llmReturning({ suggestions: [] });
-    await new LlmProductSuggesterService(llm as never).suggestBatch(batch.slice(0, 1), CATALOGUE);
+    await new LlmProductSuggesterService(llm as never).suggestBatch(batch.slice(0, 1), CATALOGUE, { rfpId: 'rfp-1', purpose: 'suggestions', pages: [], deadlineAt: 0 });
     const prompt = (llm.completeJson.mock.calls[0][0] as { user: string }).user;
     expect(prompt).toContain('"id":"8","name":"UPI"');
     expect(prompt).toContain('Test Module A');

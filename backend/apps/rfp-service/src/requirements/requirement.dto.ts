@@ -21,7 +21,8 @@ export class RequirementReviewQueryDto {
 /**
  * PUT /rfps/:rfpId/requirements/:requirementId/decision
  * ACCEPT the AI suggestion, SELECT a product/module (change or manual entry),
- * REJECT the AI suggestion, or CLEAR the decision (leave unfilled).
+ * REJECT the AI suggestion, KEEP the requirement without a product, or CLEAR the
+ * decision (leave unfilled).
  */
 export class DecideRequirementDto {
   @ApiProperty({ enum: DECISION_REQUEST })

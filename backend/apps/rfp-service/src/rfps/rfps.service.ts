@@ -10,6 +10,7 @@ import { UpdateRfpDto } from '../dto/update-rfp.dto';
 import { DocumentRequestAuth } from '../clients/document-service.client';
 import { Rfp } from '../entities/rfp.entity';
 import { RfpDocumentService } from '../documents/rfp-document.service';
+import { AiFieldReviewService } from '../information-extraction/ai-field-review.service';
 
 @Injectable()
 export class RfpsService {
@@ -19,6 +20,7 @@ export class RfpsService {
     @InjectRepository(Rfp)
     private readonly rfpRepo: Repository<Rfp>,
     private readonly rfpDocumentService: RfpDocumentService,
+    private readonly aiFieldReview: AiFieldReviewService,
   ) {}
 
   async create(
@@ -125,6 +127,7 @@ export class RfpsService {
     const previousLeadId = rfp.leadId ?? null;
     const ownerId = rfp.ownerId;
     this.assertSynopsisEditable(rfp, dto);
+    if (dto.synopsisStatus === 'Submitted' && rfp.synopsisStatus !== 'Submitted') await this.aiFieldReview.assertReviewed(id);
     Object.assign(rfp, dto);
     if (ownerId) rfp.ownerId = ownerId; // an edit never takes over ownership
     this.applyDateFields(rfp, dto);

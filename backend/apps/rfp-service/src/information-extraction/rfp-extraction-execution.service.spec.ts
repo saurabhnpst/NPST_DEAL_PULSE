@@ -102,7 +102,7 @@ describe('RfpExtractionExecutionService', () => {
     await service.execute(payload);
     expect(fieldRepo.save).toHaveBeenCalledWith(expect.objectContaining({
       pageNumber: 1,
-      metadataJson: expect.objectContaining({ provider: 'openrouter-llm-v1', model: 'test/model' }),
+      metadataJson: expect.objectContaining({ provider: 'openrouter-llm-v1', model: 'test/model', aiStatus: 'USED' }),
     }));
   });
 
@@ -113,7 +113,7 @@ describe('RfpExtractionExecutionService', () => {
     await service.execute(payload);
     expect(fieldRepo.save).toHaveBeenCalledWith(expect.objectContaining({
       extractedValue: 'GEM/2025/12345',
-      metadataJson: expect.objectContaining({ provider: 'rule-based-v1' }),
+      metadataJson: expect.objectContaining({ provider: 'rule-based-v1', aiStatus: 'LLM_UNAVAILABLE' }),
     }));
   });
 

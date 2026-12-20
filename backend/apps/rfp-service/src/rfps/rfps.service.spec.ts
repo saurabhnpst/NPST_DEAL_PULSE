@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Rfp } from '../entities/rfp.entity';
 import { RfpDocumentService } from '../documents/rfp-document.service';
+import { AiFieldReviewService } from '../information-extraction/ai-field-review.service';
 import { RfpsService } from './rfps.service';
 
 jest.mock('../../../../libs/common/src/auth/presales-user', () => ({ requirePresalesUser: jest.fn() }));
@@ -15,6 +16,7 @@ describe('RfpsService', () => {
     moveLeadLinks: jest.fn(),
     endLinksForDeletedRfp: jest.fn(),
   };
+  const aiReview = { assertReviewed: jest.fn() };
   const repo = {
     create: jest.fn(),
     save: jest.fn(),
@@ -33,14 +35,25 @@ describe('RfpsService', () => {
           provide: RfpDocumentService,
           useValue: rfpDocuments,
         },
+        { provide: AiFieldReviewService, useValue: aiReview },
       ],
     }).compile();
 
     service = module.get(RfpsService);
     jest.clearAllMocks();
+    aiReview.assertReviewed.mockReset().mockResolvedValue(undefined);
     rfpDocuments.upsertAssociationFromRfp.mockResolvedValue(undefined);
     rfpDocuments.moveLeadLinks.mockResolvedValue(undefined);
     rfpDocuments.endLinksForDeletedRfp.mockResolvedValue(undefined);
+  });
+
+  it('a synopsis is not submitted while AI-filled fields wait for Sales; a draft can still be saved', async () => {
+    repo.findOne.mockImplementation(async () => ({ id: 'r1', synopsisStatus: 'Draft', presalesOwnerId: '3' }));
+    repo.save.mockImplementation(async (row: unknown) => row);
+    aiReview.assertReviewed.mockRejectedValue(new ConflictException('Accept or clear the AI-filled fields'));
+    await expect(service.update('r1', { synopsisStatus: 'Submitted' })).rejects.toBeInstanceOf(ConflictException);
+    expect(repo.save).not.toHaveBeenCalled();
+    await expect(service.update('r1', { synopsisStatus: 'Draft', title: 'x' })).resolves.toMatchObject({ title: 'x' });
   });
 
   it('an accepted synopsis cannot be moved back to Draft / Submitted or relinked by PATCH', async () => {

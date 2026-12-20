@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { SUGGESTION_STATUS, SuggestionStatus } from '../common/constants/rfp-requirement.constants';
 import { CatalogueProduct } from '../clients/catalogue.client';
 import { cappedString, objectArray, positiveInt, sourceContains, unitInterval } from '../llm/evidence';
-import { LlmJsonClient } from '../llm/llm-json.client';
+import { LlmCallContext, LlmJsonClient, LlmJsonSchema } from '../llm/llm-json.client';
 
 export interface SuggestionInput {
   /** 1-based position in the batch; the model answers with this ref. */
@@ -24,6 +24,38 @@ export interface SuggestionDraft {
   invalidReference: string | null;
   model: string | null;
 }
+
+const MAX_ANSWER_TOKENS = 12_000;
+const NULLABLE_STRING = { type: ['string', 'null'] };
+
+const ANSWER_SCHEMA: LlmJsonSchema = {
+  name: 'product_suggestions',
+  description: 'For every requirement (by its ref), the id of the catalogue product that best addresses it, or null when none fits.',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['suggestions'],
+    properties: {
+      suggestions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['ref', 'productId', 'moduleId', 'confidence', 'rationale', 'evidence', 'ambiguous'],
+          properties: {
+            ref: { type: 'integer' },
+            productId: NULLABLE_STRING,
+            moduleId: NULLABLE_STRING,
+            confidence: { type: 'number' },
+            rationale: { type: 'string' },
+            evidence: NULLABLE_STRING,
+            ambiguous: { type: 'boolean' },
+          },
+        },
+      },
+    },
+  },
+};
 
 const SYSTEM_PROMPT = [
   'You suggest which NPST product (and module) best addresses each RFP requirement. Rules:',
@@ -69,9 +101,13 @@ function catalogueForPrompt(catalogue: CatalogueProduct[]): unknown[] {
 export class LlmProductSuggesterService {
   constructor(private readonly llm: LlmJsonClient) {}
 
-  async suggestBatch(batch: SuggestionInput[], catalogue: CatalogueProduct[]): Promise<Map<number, SuggestionDraft>> {
+  async suggestBatch(
+    batch: SuggestionInput[],
+    catalogue: CatalogueProduct[],
+    context: LlmCallContext,
+  ): Promise<Map<number, SuggestionDraft>> {
     const user = `CATALOGUE:\n${JSON.stringify(catalogueForPrompt(catalogue))}\n\nREQUIREMENTS:\n${JSON.stringify(batch)}`;
-    const result = await this.llm.completeJson({ system: SYSTEM_PROMPT, user, maxTokens: 6_000 });
+    const result = await this.llm.completeJson({ system: SYSTEM_PROMPT, user, maxTokens: MAX_ANSWER_TOKENS, schema: ANSWER_SCHEMA, context });
     return this.validate(result.data, batch, catalogue, result.model);
   }
 
