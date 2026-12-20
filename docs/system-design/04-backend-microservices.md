@@ -73,7 +73,7 @@ flowchart LR
 
 - Largest service: CRUD, document download, BullMQ PDF processing, rule-based extraction, amendment compare, review audit.
 - **Migrations:** 5.
-- **Deps:** Redis, Document Service HTTP client, optional Poppler/Tesseract on host.
+- **Deps:** Redis, Document Service HTTP client, pdf.js and tesseract.js (npm packages) for text and OCR.
 - **Workers:** In-process BullMQ processors.
 - **Tests:** Broad unit + env-gated integration specs.
 

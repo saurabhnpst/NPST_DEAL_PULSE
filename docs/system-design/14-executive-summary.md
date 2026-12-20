@@ -100,7 +100,7 @@ flowchart LR
 | `apps/<service>/.env` with `DB_*` | Each Nest app |
 | Redis | RFP workers |
 | MinIO or LocalStack + ClamAV | Document uploads |
-| Poppler/Tesseract (optional) | RFP PDF/OCR |
+| pdf.js and tesseract.js | RFP PDF/OCR |
 | Command Module (optional) | Gateway IAM proxy + session guards |
 | Many terminals or process manager | One Nest app per port |
 

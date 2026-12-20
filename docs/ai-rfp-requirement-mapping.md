@@ -5,14 +5,17 @@
 This document covers the enhancement as built: what was reused, what was added,
 how to configure and deploy it, and what is still open.
 
+> **Updated 2026-12-20:** provider choice, limits, privacy rules and the review rules are in [llm-provider-setup.md](llm-provider-setup.md).
+> Where this document differs (sections 7 and 8 describe the first version), that file is right.
+
 ## 1. Repository assessment (what already existed)
 
 | Area | Existing component | How this feature uses it |
 |---|---|---|
 | Product master | `assignment-service` → `product_tech_leads` (product, vertical, default Tech Lead), audited in `assignment_history` | Extended into the catalogue (description, P&L owner, modules). No second product master was created. |
-| PDF / OCR | `rfp-service` PDF processing: pdf.js text, Poppler rasterising, Tesseract OCR, BullMQ worker, `rfp_pdf_page_text` | Reused as is. Requirement extraction reads the stored page text; it never re-runs OCR. |
+| PDF / OCR | `rfp-service` PDF processing: pdf.js text, scanned pages drawn by pdf.js and read by tesseract.js, BullMQ worker, `rfp_pdf_page_text` | Reused as is. Requirement extraction reads the stored page text; it never re-runs OCR. |
 | RFP field extraction | `rfp-service` information extraction (rule-based candidates, review, confirmation, amendments) | Unchanged. An optional LLM field extractor adds candidates ahead of the rules (rules remain the fallback). |
-| Lead creation | Frontend `Leads.jsx` → `lead-service` `POST /leads`; the RFP is linked to the lead (`rfpService.linkToLead`) | Unchanged. The review panel only fills empty lead-form fields; the Sales Manager still clicks Save. |
+| Lead creation | Frontend `Leads.jsx` → `lead-service` `POST /leads`; the RFP is linked to the lead (`rfpService.linkToLead`) | Unchanged. The review panel only fills empty lead-form fields. Since 2026-12-20 the mapping starts by itself on a new lead and fills empty product fields; Sales accepts or rejects each product before Save. |
 | Identity | API Gateway forwards requests; services read `x-user-id`; Assignment Service resolves roles from Auth Service (`AUTH_SERVICE_URL`, mock users otherwise) | Catalogue writes need the existing `admin` role. No new permission system. |
 | Technical assignment | `assignment-service` Product → Tech Lead proposals with Solution Manager review | Untouched. The AI product mapping does **not** feed it and adds no approval stage. |
 
@@ -60,31 +63,22 @@ how to configure and deploy it, and what is still open.
 | `rfp_requirement_mapping_jobs` | One run per document version: status, suggestion outcome, model id, **catalogue snapshot** (ids + names the AI was given), counts, error code. |
 | `rfp_requirements` | One row per requirement: verbatim text, category, source document/version, page, clause, evidence, extraction method (`LLM`/`RULES`), `VERIFIED`/`UNVERIFIED` text status. |
 | `rfp_requirement_suggestions` | The AI suggestion, **never edited**: product/module id + name, confidence (0–1), rationale, evidence, ambiguous flag, status (`SUGGESTED`, `UNCLASSIFIED`, `DISCARDED_INVALID`, `NOT_AVAILABLE`), discarded invalid reference, model. |
-| `rfp_requirement_decisions` | Sales Manager decisions, **append-only**: `ACCEPTED`, `CHANGED`, `MANUAL`, `REJECTED`, `CLEARED`, chosen product/module, note, `decided_by`, `decided_at`, link to the suggestion. A generated column + unique index allows exactly one current decision per requirement; earlier ones get `superseded_at`. |
+| `rfp_requirement_decisions` | Sales Manager decisions, **append-only**: `ACCEPTED`, `CHANGED`, `MANUAL`, `REJECTED`, `KEPT` (reviewed, no product), `CLEARED`, chosen product/module, note, `decided_by`, `decided_at`, link to the suggestion. A generated column + unique index allows exactly one current decision per requirement; earlier ones get `superseded_at`. |
 
 No `lead_db` change. The lead references the RFP; the RFP's decisions show which products came from AI acceptance and which were
 changed or entered by hand.
 
 ## 3. Configuration (`backend/apps/rfp-service/.env`)
 
+AI provider, switches and limits: [llm-provider-setup.md](llm-provider-setup.md).
+
 | Variable | Default | Notes |
 |---|---|---|
-| `OPENROUTER_API_KEY` | — | Secret. Backend only; never logged or sent to the browser. |
-| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | Client posts to `{base}/chat/completions`. |
-| `OPENROUTER_MODEL` | — | Any OpenRouter model id with JSON output. |
-| `OPENROUTER_SYNTHETIC_E2E_ENABLED` | `false` | **Non-production:** must be `true` for any LLM call (key+model alone are not enough). Use synthetic PDFs and `*_db_e2e` only. |
-| `OPENROUTER_HTTP_REFERER` | — | Optional non-secret OpenRouter attribution URL. |
-| `OPENROUTER_X_TITLE` | — | Optional non-secret app title sent to OpenRouter. |
-| `OPENROUTER_TIMEOUT` | `60000` | Milliseconds per attempt (max 300000). |
-| `OPENROUTER_MAX_RETRIES` | `2` | Retries on timeout, network error, 408/409/425/429/5xx (max 5), exponential backoff. 4xx rejections are not retried. |
-| `OPENROUTER_DATA_COLLECTION` | `deny` | Sent as `provider.data_collection`. `deny` = only providers that do not collect user data. `allow` only after a privacy review. |
-| `OPENROUTER_ZDR` | `false` | `true` sends `provider.zdr: true` (Zero Data Retention endpoints only; fewer models). |
-| `OPENROUTER_PRIVACY_REVIEWED` | `false` | **Production safeguard.** With `NODE_ENV=production`, AI stays off until this is `true` (section 10). |
 | `AUTH_SERVICE_URL` | — | Auth Service origin for the Sales Manager check (also in lead-service). Unset: not checked in development, refused in production. |
 | `SALES_MANAGER_ROLES` | `sales` | Auth Service roles that count as Sales Manager (also in lead-service). |
-| `RFP_LLM_FIELD_MAX_CHARS` | `60000` | RFP text sent for lead-field autofill. |
+| `RFP_LLM_FIELD_MAX_CHARS` | `60000` | RFP text read for lead-field autofill. |
 | `ASSIGNMENT_SERVICE_URL` | `http://localhost:3007` | Catalogue owner, read live on every run and every decision. |
-| `RFP_REQ_CHUNK_CHARS` | `12000` | Page text per extraction call. |
+| `RFP_REQ_CHUNK_CHARS` | `12000` | Page text per extraction call (`.env.example` uses 45000 for fewer calls). |
 | `RFP_REQ_MAX_REQUIREMENTS` | `300` | Cap per run (large RFPs). |
 | `RFP_REQ_SUGGEST_BATCH` | `20` | Requirements per suggestion call. |
 | `RFP_REQ_QUEUE_RETRY_ATTEMPTS` / `RFP_REQ_QUEUE_RETRY_BACKOFF_MS` | `2` / `10000` | BullMQ job retries. |
@@ -102,7 +96,7 @@ found by text rules, and every requirement shows "No AI suggestion" for manual c
    validates every returned id: an unknown product id becomes `DISCARDED_INVALID` (kept for audit, never shown as a product); a
    module not under the chosen product is dropped; no product means `UNCLASSIFIED`. Names in place of ids count as invented.
    Confidence is clamped to 0–1 and stored, but **never** used to accept, reject or block anything.
-3. **Failures never block.** No key → `AI_NOT_CONFIGURED`; catalogue down → `CATALOGUE_UNAVAILABLE` (no AI call); some batches
+3. **Failures never block.** AI off → `AI_NOT_CONFIGURED`; only suggestions off → `SUGGESTIONS_OFF`; catalogue down → `CATALOGUE_UNAVAILABLE` (no AI call); some batches
    fail → `PARTIAL`; all fail → `AI_FAILED`. Affected requirements get `NOT_AVAILABLE` and stay open for manual mapping.
 4. **Review (lead drawer, after RFP upload).** Columns keep the **AI suggestion (advisory)** visually separate from **Your decision**.
    The Sales Manager can Accept, Change (choose another product/module), Reject, Choose product (manual, when the AI gave nothing),
@@ -135,10 +129,10 @@ All paths are under `/api/v1` through the API Gateway.
 |---|---|---|
 | POST | `/rfps/:rfpId/requirements/extraction` | Queue extraction + suggestions (`{ versionId? }`, latest version by default). 202. |
 | GET | `/rfps/:rfpId/requirements[?versionId=]` | Latest run: `{ job, items: [{ requirement, suggestion, decision }] }`. |
-| PUT | `/rfps/:rfpId/requirements/:requirementId/decision` | `{ action: ACCEPT\|SELECT\|REJECT\|CLEAR, productId?, moduleId?, note? }`. Server derives ACCEPTED/CHANGED/MANUAL. 409 outside the catalogue or with nothing to accept/reject; 503 if the catalogue is unreachable. |
+| PUT | `/rfps/:rfpId/requirements/:requirementId/decision` | `{ action: ACCEPT\|SELECT\|REJECT\|KEEP\|CLEAR, productId?, moduleId?, note? }`. Server derives ACCEPTED/CHANGED/MANUAL. 409 outside the catalogue or with nothing to accept/reject; 503 if the catalogue is unreachable. |
 | GET | `/rfps/:rfpId/requirements/:requirementId/history` | Every decision on the requirement, newest first. |
 | GET | `/rfps/:rfpId/requirements/final-selections` | Sales Manager's chosen products/modules (for the lead form). |
-| GET | `/rfp/opportunities/:opportunityId/requirements` | Sales Manager–reviewed requirements for Assignment Service pull (`productTsp` from decisions only; ids, evidence, page, clause, decision state preserved). |
+| GET | `/rfp/opportunities/:opportunityId/requirements` | Sales Manager–reviewed requirements for Assignment Service pull (AI-found ones only after a decision; `productTsp` from decisions only; ids, evidence, page, clause, decision state preserved). |
 
 ## 6. Deployment and migration
 
@@ -220,7 +214,7 @@ product-catalogue.service.spec, product-verticals.controller, product-verticals.
 - **Re-runs** start a new requirement list. Earlier decisions are kept in history but are not carried over (matching old to new
   requirements automatically could misattribute decisions).
 - **One product per requirement.** Multi-product mapping for a single requirement is PRD open question 17.
-- **OpenRouter privacy is not yet approved** (section 12). AI is off in production until `OPENROUTER_PRIVACY_REVIEWED=true`.
+- **OpenRouter privacy is not yet approved** (section 12). AI is off in production until `OPENROUTER_PRIVACY_REVIEWED=true`, and real RFPs are blocked in code.
 - **Quality depends on catalogue descriptions.** Products without descriptions are matched on name alone.
 
 ## 10. Sales Manager authorization
@@ -279,27 +273,27 @@ add TMS and ONDC to the lead picklists. Both change master data that downstream 
 
 ## 12. OpenRouter: data sent externally and privacy
 
-**Current configuration (local).** `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` are empty, so AI is off and **no model is selected**.
-No live OpenRouter call has been made or tested.
+**Only the synthetic test RFPs are sent.** The code blocks every other RFP while OpenRouter is the provider
+(see [llm-provider-setup.md](llm-provider-setup.md)). The table shows what a call contains.
 
 **What leaves NPST when AI is on** (`POST {OPENROUTER_BASE_URL}/chat/completions`, `Authorization: Bearer` key):
 
 | Call | Content sent |
 |---|---|
 | Lead field autofill | RFP page text, up to `RFP_LLM_FIELD_MAX_CHARS` (60,000) characters, with page numbers and the field list. |
-| Requirement extraction | **The full text of every usable RFP page** (pdf.js/OCR output), in chunks of `RFP_REQ_CHUNK_CHARS` (12,000). |
+| Requirement extraction | **The full text of every usable RFP page** (pdf.js/OCR output), in chunks of `RFP_REQ_CHUNK_CHARS`. |
 | Product suggestions | Requirement texts (verbatim RFP excerpts) and categories, plus active catalogue product/module ids, names and descriptions. P&L owners are not sent. |
 
 No user names, emails, lead contact details, file names or document ids are sent. The RFP text itself can contain customer names
 and commercial terms.
 
-**Request-level safeguards (as built).** `temperature 0`, JSON mode, and `provider.data_collection: "deny"` by default (OpenRouter:
+**Request-level safeguards (as built).** `temperature 0`, JSON schema, a maximum price of 0, and `provider.data_collection: "deny"` by default (OpenRouter:
 "use only providers which do not collect user data"; OpenRouter's default is `allow`). `provider.zdr: true` is sent when
 `OPENROUTER_ZDR=true` (OpenRouter: routes only to ZDR endpoints). OpenRouter's docs do not state what error is returned when no
 provider meets these constraints. Any non-retryable error leaves requirements for manual mapping. Sources:
 openrouter.ai/docs/features/provider-routing, /privacy-and-logging, /zdr (read 2026-12-11).
 
-**Logs.** Only status codes, attempt numbers, durations, error codes and page numbers are logged. The API key, prompts, RFP text
+**Logs.** Only status codes, attempt numbers, durations, error codes, page numbers, token counts and cost are logged. The API key, prompts, RFP text
 and completions are never logged (covered by a test). Stored job errors contain error codes and short messages, not content.
 
 **Production safeguard.** With `NODE_ENV=production`, AI stays off (manual mapping and rule extraction only) until

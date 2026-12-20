@@ -14,13 +14,12 @@ Run the stack or the tests, not both at once, on 16 GB of memory.
 | Redis | 6.2 or later | RFP queues |
 | ClamAV | Ubuntu package | Virus scan on upload |
 | Chrome or Edge | Current | Portal and portal checks |
-| `poppler-utils`, `tesseract-ocr` | Ubuntu package | Only for scanned RFPs |
 
 MinIO (file storage) downloads itself on first start, checked against its published checksum; this needs access to github.com. Docker and RabbitMQ are not needed.
 
 ```bash
 sudo apt update
-sudo apt install git curl redis-server clamav-daemon clamav-freshclam poppler-utils tesseract-ocr
+sudo apt install git curl redis-server clamav-daemon clamav-freshclam
 ```
 
 - **Node.js 22:** install it from nodejs.org or the NodeSource repository. Check with `node --version`.
