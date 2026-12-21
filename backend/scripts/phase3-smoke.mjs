@@ -4,6 +4,7 @@
  * GATEWAY=http://localhost:3010 node scripts/phase3-smoke.mjs
  */
 const GATEWAY = (process.env.GATEWAY || 'http://localhost:3010').replace(/\/$/, '');
+const FETCH_TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS || 60_000);
 
 async function req(method, url, { body, headers = {} } = {}) {
   const init = { method, headers: { ...headers } };
@@ -11,7 +12,9 @@ async function req(method, url, { body, headers = {} } = {}) {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
   }
-  const res = await fetch(url, init);
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
+  const res = await fetch(url, { ...init, signal: ac.signal }).finally(() => clearTimeout(timer));
   const text = await res.text();
   let json;
   try {
@@ -55,16 +58,85 @@ async function main() {
     record(`GET ${path}`, r.ok ? 'PASS' : 'FAIL', `${r.status}`);
   }
 
-  const approvals = await req('GET', `${GATEWAY}/api/v1/approvals`, {
-    headers: process.env.APPROVAL_MOCK_TOKEN
-      ? { 'x-mock-token': process.env.APPROVAL_MOCK_TOKEN }
-      : {},
-  });
+  const approvalHeaders = process.env.APPROVAL_MOCK_TOKEN
+    ? { 'x-mock-token': process.env.APPROVAL_MOCK_TOKEN }
+    : { 'x-actor-id': process.env.SMOKE_ACTOR_ID || 'actor-pnl-head' };
+  const approvals = await req('GET', `${GATEWAY}/api/v1/approvals`, { headers: approvalHeaders });
   record(
     'GET /api/v1/approvals',
-    approvals.status === 403 && !process.env.APPROVAL_MOCK_TOKEN ? 'PARTIAL' : approvals.ok ? 'PASS' : 'FAIL',
-    approvals.status === 403 ? 'set APPROVAL_MOCK_TOKEN for full test' : String(approvals.status),
+    approvals.status === 403 && !process.env.APPROVAL_MOCK_TOKEN && !process.env.SMOKE_ACTOR_ID
+      ? 'PARTIAL'
+      : approvals.ok
+        ? 'PASS'
+        : 'FAIL',
+    approvals.status === 403 ? 'set APPROVAL_MOCK_TOKEN or SMOKE_ACTOR_ID' : String(approvals.status),
   );
+
+  if (process.env.SMOKE_WORKFLOW !== '0') {
+    const ts = Date.now();
+    const actorSales = 'actor-sales-manager';
+    const actorPnl = 'actor-pnl-head';
+    const create = await req('POST', `${GATEWAY}/api/v1/leads`, {
+      headers: { 'x-user-id': '1' },
+      body: {
+        company: 'Smoke Workflow Co',
+        firstName: 'Smoke',
+        lastName: 'Test',
+        email: `smoke-workflow-${ts}@example.com`,
+        productTsp: 'UPI',
+        leadSource: 'Direct',
+      },
+    });
+    const leadId = create.json?.id;
+    record(
+      'Workflow: create lead',
+      create.ok && leadId ? 'PASS' : 'FAIL',
+      create.ok ? leadId : String(create.status),
+    );
+    if (leadId) {
+      const working = await req('POST', `${GATEWAY}/api/v1/leads/${leadId}/working`, { headers: { 'x-user-id': '1' } });
+      record('Workflow: move to Working', working.ok ? 'PASS' : 'FAIL', String(working.status));
+      const assess = await req('POST', `${GATEWAY}/api/v1/leads/${leadId}/assess-need`, {
+        headers: { 'x-user-id': '1' },
+        body: { hasNeed: true },
+      });
+      record('Workflow: assess need', assess.ok ? 'PASS' : 'FAIL', String(assess.status));
+      const submit = await req('POST', `${GATEWAY}/api/v1/approvals`, {
+        headers: { 'x-actor-id': actorSales },
+        body: {
+          leadId,
+          creatorId: actorSales,
+          creatorRole: 'SALES_MANAGER',
+          productVertical: 'TSP',
+          teamId: 'default',
+          territoryId: 'default',
+          idempotencyKey: `smoke-${ts}`,
+          nextApproverId: actorPnl,
+        },
+      });
+      const approvalId = submit.json?.id;
+      record(
+        'Workflow: submit approval',
+        submit.status === 201 && approvalId ? 'PASS' : 'FAIL',
+        String(submit.status),
+      );
+      if (approvalId) {
+        const approve = await req('POST', `${GATEWAY}/api/v1/approvals/${approvalId}/approve`, {
+          headers: { 'x-actor-id': actorPnl },
+          body: {},
+        });
+        record('Workflow: approve lead', approve.ok ? 'PASS' : 'FAIL', String(approve.status));
+        const lead = await req('GET', `${GATEWAY}/api/v1/leads/${leadId}`);
+        const qualified = lead.json?.status === 'Qualified';
+        const opp = lead.json?.convertedOpportunityId;
+        record(
+          'Workflow: lead qualified + opportunity',
+          qualified && opp ? 'PASS' : 'FAIL',
+          qualified ? opp || 'missing opp id' : lead.json?.status || String(lead.status),
+        );
+      }
+    }
+  }
 
   console.log('\n--- summary ---');
   const fail = rows.filter((r) => r.status === 'FAIL').length;

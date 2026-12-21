@@ -21,6 +21,20 @@ describe('stage-definitions', () => {
     });
   });
 
+  it('uses the PRD source probabilities', () => {
+    expect(STAGES.map((s) => [s.name, s.prob, s.forecast])).toEqual([
+      ['Qualification', 10, 'Pipeline'],
+      ['Needs Analysis', 35, 'Pipeline'],
+      ['Impact Analysis', 50, 'Pipeline'],
+      ['Proposal', 60, 'Best Case'],
+      ['Negotiation', 90, 'Commit'],
+      ['Closed Won', 100, 'Closed'],
+      ['Closed Lost', 0, 'Omitted'],
+      ['No Bid', 0, 'Omitted'],
+      ['On Hold', 0, 'Omitted'],
+    ]);
+  });
+
   it('maps open stage progression', () => {
     expect(nextOpenStage('Qualification')).toBe('Needs Analysis');
     expect(nextOpenStage('Negotiation')).toBeNull();

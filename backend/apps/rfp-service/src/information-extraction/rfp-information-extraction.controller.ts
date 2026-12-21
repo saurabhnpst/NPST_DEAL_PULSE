@@ -1,3 +1,4 @@
+import { SalesManagerGuard } from '../../../../libs/common/src/auth/sales-manager.guard';
 import {
   Body,
   Controller,
@@ -10,6 +11,7 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -47,6 +49,7 @@ export class RfpInformationExtractionController {
   ) {}
 
   @Post('versions')
+  @UseGuards(SalesManagerGuard)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register an RFP document version or amendment' })
   registerVersion(
@@ -63,6 +66,7 @@ export class RfpInformationExtractionController {
   }
 
   @Post('versions/:versionId/extraction')
+  @UseGuards(SalesManagerGuard)
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Queue rule-based information extraction' })
   startExtraction(
@@ -97,6 +101,7 @@ export class RfpInformationExtractionController {
   }
 
   @Patch('versions/:versionId/fields/:fieldId/review')
+  @UseGuards(SalesManagerGuard)
   @ApiOperation({ summary: 'Review, correct, or confirm an extracted field' })
   reviewField(
     @Param('rfpId', ParseUUIDPipe) rfpId: string,
@@ -115,6 +120,7 @@ export class RfpInformationExtractionController {
   }
 
   @Post('versions/:versionId/confirm')
+  @UseGuards(SalesManagerGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Confirm accepted/corrected fields for a version' })
   confirmVersion(
@@ -151,6 +157,7 @@ export class RfpInformationExtractionController {
   }
 
   @Patch('amendments/compare/:comparisonId/diffs/:diffId/review')
+  @UseGuards(SalesManagerGuard)
   @ApiOperation({ summary: 'Review an amendment comparison diff' })
   reviewAmendmentDiff(
     @Param('rfpId', ParseUUIDPipe) rfpId: string,

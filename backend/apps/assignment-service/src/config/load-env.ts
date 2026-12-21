@@ -8,6 +8,7 @@ import { resolve } from 'path';
 export function loadEnvFiles(): void {
   const candidates = [
     process.env.ENV_FILE,
+    resolve(process.cwd(), 'apps/assignment-service/.env'),
     resolve(process.cwd(), '.env'),
     resolve(process.cwd(), '../.env'),
   ].filter((p): p is string => Boolean(p));

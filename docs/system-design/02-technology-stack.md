@@ -27,7 +27,7 @@ Shared libraries under `backend/libs/`:
 | Library | Status |
 |---------|--------|
 | `command-module-auth` | Session guard (Redis `sess:*`) |
-| `common` | Env paths, `DealplusAuthModule` |
+| `common` | Env paths, `DealPulseAuthModule` |
 | `security` | **Empty** (`.gitkeep` only—legacy JWT placeholder) |
 | `messaging`, `contracts`, `logger` | **Empty** scaffolds |
 
@@ -55,7 +55,7 @@ Shared libraries under `backend/libs/`:
 | System | Purpose |
 |--------|---------|
 | Command Module (`auth_gateway`) | Login, sessions, permissions |
-| Aiven MySQL (optional) | Hosted dev DBs per `.env` templates |
+| Local MySQL 8.4 | Main database; one database per service |
 
 ## Tooling
 

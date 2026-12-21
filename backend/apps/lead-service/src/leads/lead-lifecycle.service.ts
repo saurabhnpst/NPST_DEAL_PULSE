@@ -8,7 +8,6 @@ import {
   LeadApprovalStage,
   LeadLifecycleStage,
 } from '../common/constants/lead-lifecycle.constants';
-import { ApprovalIntegration } from '../integrations/approval.integration';
 import { OpportunityIntegration } from '../integrations/opportunity.integration';
 
 @Injectable()
@@ -16,7 +15,6 @@ export class LeadLifecycleService {
   private readonly logger = new Logger(LeadLifecycleService.name);
 
   constructor(
-    private readonly approvalIntegration: ApprovalIntegration,
     private readonly opportunityIntegration: OpportunityIntegration,
   ) {}
 
@@ -33,6 +31,14 @@ export class LeadLifecycleService {
    * Stage 2 – Working. Callable when moving from New or resuming work.
    */
   moveToWorking(lead: Lead): void {
+    // An approved / converted lead must not re-enter the approval loop: a second approval
+    // would convert it again (duplicate opportunity) and overwrite its opportunity link.
+    if (lead.convertedOpportunityId || lead.approvalStage === LeadApprovalStage.APPROVED) {
+      throw new BadRequestException('Lead is already approved or converted');
+    }
+    if (lead.approvalStage === LeadApprovalStage.PENDING) {
+      throw new BadRequestException('Lead is pending approval; wait for the approver to decide');
+    }
     lead.status = LeadLifecycleStage.WORKING;
     if (!lead.stage2Entered) {
       lead.stage2Entered = new Date();
@@ -41,14 +47,14 @@ export class LeadLifecycleService {
 
   /**
    * After need assessment on Working lead.
-   * Yes -> submit for approval (Stage stays Working until approved).
+   * Yes -> Pending approval (Stage stays Working until approved). The caller then creates the one
+   * approval request in Approval Service (POST /approvals) with the approver Sales selected.
    * No -> Unqualified or Nurturing.
    */
   async assessNeed(
     lead: Lead,
     hasNeed: boolean,
     options: { reconnectInMonths?: 3 | 6 },
-    changedBy?: string,
   ): Promise<void> {
     if (lead.status !== LeadLifecycleStage.WORKING) {
       throw new BadRequestException(
@@ -58,10 +64,6 @@ export class LeadLifecycleService {
 
     if (hasNeed) {
       lead.approvalStage = LeadApprovalStage.PENDING;
-      await this.approvalIntegration.submitLeadForApproval({
-        leadId: lead.id,
-        requestedBy: changedBy,
-      });
       return;
     }
 

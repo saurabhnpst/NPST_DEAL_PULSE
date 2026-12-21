@@ -15,6 +15,9 @@ export const OPPORTUNITY_EVENT_TYPES = {
   COMMERCIAL_REVISED: 'OpportunityCommercialRevised',
   PO_RECEIVED: 'OpportunityPoReceived',
   ACTIVITY_LOGGED: 'OpportunityActivityLogged',
+  REEVALUATION_REQUESTED: 'OpportunityReevaluationRequested',
+  REEVALUATION_DECLINED: 'OpportunityReevaluationDeclined',
+  PRESALES_TAGGED: 'OpportunityPresalesTagged',
   DELETED: 'OpportunityDeleted',
 } as const;
 

@@ -1,0 +1,156 @@
+/**
+ * Feature investment decision-support — all figures are estimates (INR), not actual financials.
+ */
+
+export const RECOMMENDATION_OPTIONS = [
+  'Reuse existing capability',
+  'Enhance existing feature',
+  'Develop new feature',
+  'Partner or integrate externally',
+  'Do not pursue based on current economics',
+  'Further assessment required',
+];
+
+export const MOCK_FEATURE_ECONOMICS = [
+  {
+    id: 'ECON-BBPS-ANALYTICS',
+    product: 'BBPS',
+    gapRef: 'GAP-BBPS-ANALYTICS',
+    featureId: 'FEAT-BBPS-ANALYTICS',
+    featureName: 'Collection efficiency analytics pack',
+    tenderContext: 'Eastern Utilities Board BBPS BOU (lost)',
+    development: {
+      label: 'New analytics productization',
+      personDays: 120,
+      timelineMonths: 5,
+      engineeringFte: 3,
+      testingPersonDays: 30,
+      dependencies: ['Data lake connector', 'BBPS report engine'],
+      complexity: 'Medium',
+      deliveryRisks: ['Biller-specific KPI definitions vary by sector'],
+    },
+    commercial: {
+      tenderTotalValueInr: 98000000,
+      revenueAttributedToFeatureInr: 15000000,
+      oneTimeImplementationInr: 8000000,
+      recurringAmcInr: 3500000,
+      additionalOpportunityCount: 2,
+      reuseProducts: ['BBPS'],
+    },
+    costs: {
+      developmentInr: 4800000,
+      testingInr: 900000,
+      infrastructureInr: 400000,
+      implementationInr: 1200000,
+      maintenanceAnnualInr: 600000,
+      supportAnnualInr: 400000,
+    },
+    scenarios: {
+      conservative: { expectedRevenueInr: 10000000, netContributionInr: 1800000, roiPercent: 22 },
+      expected: { expectedRevenueInr: 15000000, netContributionInr: 6600000, roiPercent: 82 },
+      optimistic: { expectedRevenueInr: 22000000, netContributionInr: 12800000, roiPercent: 160 },
+    },
+    recommendation: 'Enhance existing feature',
+    reasoning: 'Recurring utility RFPs cite analytics; partial BOU footprint allows attach revenue without whole tender attribution.',
+    assumptions: '3-year horizon; revenue attributed only to analytics line item, not full TCV.',
+    reusability: 'High across utility BBPS clients',
+    feasibility: 'Medium — depends on data lake readiness',
+    risks: ['Scope creep on biller-specific dashboards'],
+  },
+  {
+    id: 'ECON-SA-THEME',
+    product: 'Superapp',
+    gapRef: 'GAP-SA-THEME',
+    featureId: 'FEAT-SA-MULTIBRAND',
+    featureName: 'Multi-brand white-label theming',
+    tenderContext: 'National Telco Wallet superapp (lost)',
+    development: {
+      label: 'Enhancement to shell',
+      personDays: 90,
+      timelineMonths: 4,
+      engineeringFte: 2,
+      testingPersonDays: 24,
+      dependencies: ['Design token pipeline', 'CMS integration'],
+      complexity: 'Medium',
+      deliveryRisks: ['Telco brand velocity may outpace release cadence'],
+    },
+    commercial: {
+      tenderTotalValueInr: 220000000,
+      revenueAttributedToFeatureInr: 25000000,
+      oneTimeImplementationInr: 18000000,
+      recurringAmcInr: 5000000,
+      additionalOpportunityCount: 3,
+      reuseProducts: ['Superapp', 'Evok'],
+    },
+    costs: {
+      developmentInr: 3600000,
+      testingInr: 720000,
+      infrastructureInr: 200000,
+      implementationInr: 2400000,
+      maintenanceAnnualInr: 800000,
+      supportAnnualInr: 500000,
+    },
+    scenarios: {
+      conservative: { expectedRevenueInr: 18000000, netContributionInr: 5200000, roiPercent: 65 },
+      expected: { expectedRevenueInr: 25000000, netContributionInr: 11200000, roiPercent: 140 },
+      optimistic: { expectedRevenueInr: 40000000, netContributionInr: 24500000, roiPercent: 306 },
+    },
+    recommendation: 'Enhance existing feature',
+    reasoning: 'Documented loss factor; theming in development — completing GA improves comparable telco bids.',
+    assumptions: '2-year horizon; 30% of telco shell value attributed to theming capability.',
+    reusability: 'High for telco and multi-BU bank superapps',
+    feasibility: 'High — work already in progress',
+    risks: ['Competitor incumbent advantage not fully offset by feature alone'],
+  },
+  {
+    id: 'ECON-MMS-OFFLINE',
+    product: 'MMS',
+    gapRef: 'GAP-MMS-TRANSIT',
+    featureId: 'FEAT-MMS-HIER',
+    featureName: 'Offline store-and-forward at AFC gates',
+    tenderContext: 'Transit Payments Authority MMS RFP (open)',
+    development: {
+      label: 'New edge agent capability',
+      personDays: 160,
+      timelineMonths: 6,
+      engineeringFte: 4,
+      testingPersonDays: 40,
+      dependencies: ['MMS hierarchy prototype', 'Gate vendor cert program'],
+      complexity: 'High',
+      deliveryRisks: ['Gate vendor certification timelines uncertain'],
+    },
+    commercial: {
+      tenderTotalValueInr: 72000000,
+      revenueAttributedToFeatureInr: 20000000,
+      oneTimeImplementationInr: 15000000,
+      recurringAmcInr: 2500000,
+      additionalOpportunityCount: 4,
+      reuseProducts: ['MMS', 'TMS'],
+    },
+    costs: {
+      developmentInr: 6400000,
+      testingInr: 1200000,
+      infrastructureInr: 800000,
+      implementationInr: 3000000,
+      maintenanceAnnualInr: 1200000,
+      supportAnnualInr: 900000,
+    },
+    scenarios: {
+      conservative: { expectedRevenueInr: 12000000, netContributionInr: -2100000, roiPercent: -18 },
+      expected: { expectedRevenueInr: 20000000, netContributionInr: 5100000, roiPercent: 45 },
+      optimistic: { expectedRevenueInr: 35000000, netContributionInr: 22000000, roiPercent: 194 },
+    },
+    recommendation: 'Further assessment required',
+    reasoning: 'Conservative scenario negative ROI; transit pipeline breadth could improve reuse if AFC market expands.',
+    assumptions: '4-year horizon including 2 additional transit wins if capability GA.',
+    reusability: 'Medium — transit-specific but MMS/TMS overlap',
+    feasibility: 'Medium-high with gate partner commitment',
+    risks: ['REQ-MMS-002 still not assessed', 'Edge hardware costs not fully scoped'],
+  },
+];
+
+export function netContributionScenario(entry, scenarioKey) {
+  const s = entry.scenarios[scenarioKey];
+  if (!s) return null;
+  return s;
+}

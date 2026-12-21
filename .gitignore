@@ -50,3 +50,12 @@ Thumbs.db
 
 Opportunity Fields.xlsx
 Opportunity Information.docx
+# Personal local documentation (not pushed)
+local-docs/
+
+# Dependencies installed under WSL/Linux next to the Windows ones
+node_modules.linux/
+# Vite leftovers
+vite.config.js.timestamp-*
+# Process id of the running local stack
+.dealpulse-dev.pid

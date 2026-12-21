@@ -1,6 +1,6 @@
 # reporting-service
 
-NestJS application scaffold for the DealPlus Reporting capability.
+NestJS application scaffold for the DealPulse Reporting capability.
 
 - Entry point: `src/main.ts`
 - Module: `src/app.module.ts`

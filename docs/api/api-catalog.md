@@ -1,4 +1,4 @@
-# DealPlus API catalogue (proposed)
+# DealPulse API catalogue (proposed)
 
 Base URL through Gateway: `/api/v1`. Most routes remain proposed contracts. Approval-service mock endpoints run standalone at `http://localhost:3006/api/v1` for local verification. Protect routes with authentication and permission checks. Paginate list endpoints and standardize errors.
 
@@ -11,7 +11,7 @@ Base URL through Gateway: `/api/v1`. Most routes remain proposed contracts. Appr
 - GET `/permissions`, `/verticals`
 
 ## Leads, accounts and contacts
-- POST/GET `/leads`; GET/PATCH/DELETE `/leads/:id`
+- POST/GET `/leads`; GET/PATCH `/leads/:id` (DELETE is disabled, 405)
 - PATCH `/leads/:id/status`
 - POST `/leads/:id/submit-approval`, `/leads/:id/qualify`, `/leads/:id/convert`
 - GET `/leads/:id/history`
@@ -22,7 +22,7 @@ Base URL through Gateway: `/api/v1`. Most routes remain proposed contracts. Appr
 ## Documents
 - POST `/documents/upload` (multipart/form-data)
 - GET `/documents`, `/documents/:id`, `/documents/:id/download`
-- PATCH/DELETE `/documents/:id`
+- PATCH `/documents/:id` (DELETE is disabled, 405)
 - POST/GET `/documents/:id/links`; DELETE `/documents/:id/links/:linkId`
 - GET `/leads/:leadId/documents`, `/opportunities/:opportunityId/documents`
 - POST/GET `/documents/:id/versions`
@@ -42,6 +42,8 @@ Base URL through Gateway: `/api/v1`. Most routes remain proposed contracts. Appr
 - POST `/opportunities/:id/stages/:stageId/proceed`
 - GET/PATCH `/opportunities/:id/revenue`
 - POST `/opportunities/:id/hold`, `/reopen`, `/close-won`, `/close-lost`
+- POST `/opportunities/:id/reevaluation/request`, `/reevaluation/decline`
+- PATCH `/opportunities/:id/contributors/presales-owner`
 - PATCH `/opportunities/:id/fallback`
 - GET `/opportunities/pipeline`
 

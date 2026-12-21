@@ -19,7 +19,7 @@ export function configureApp(app: INestApplication): void {
   app.enableCors();
 }
 
-/** Swagger UI at /api/docs (same path as the other DealPlus services). */
+/** Swagger UI at /api/docs (same path as the other DealPulse services). */
 export function setupSwagger(app: INestApplication): void {
   const config = new DocumentBuilder()
     .setTitle('Assignment Service')

@@ -62,9 +62,9 @@ flowchart TB
 
 1. Implement stub services in order: **Opportunity → Approval → Assignment → Compliance** (minimal CRUD + status).
 2. Replace Lead integration classes with HTTP clients + circuit breaker.
-3. Enable `DealplusAuthModule` with shared `REDIS_SERVICE_URL` in all envs.
+3. Enable `DealPulseAuthModule` with shared `REDIS_SERVICE_URL` in all envs.
 4. Add `CurrentUser` to Lead writes instead of `x-changed-by`.
-5. Keep **no** in-repo auth-service; register DealPlus in IAM.
+5. Keep **no** in-repo auth-service; register DealPulse in IAM.
 
 ## Document database
 

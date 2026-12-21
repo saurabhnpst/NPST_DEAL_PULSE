@@ -189,10 +189,7 @@ flowchart TD
     T -- Closed Lost --> V[Record loss reason and known feedback / competitor]
     T -- On Hold --> W[Record hold reason, initiator and expected resume details]
     T -- Continuing --> Q
-    T -- Closed Won --> X[Record Closed Won outcome]
-    X --> Y{PO received?}
-    Y -- No --> Z[Remain Closed Won without PO receipt]
-    Y -- Yes --> AA[Record PO receipt date, document and available commercial details]
+    T -- PO received --> X[Record Closed Won with PO receipt:\nPO date, PO value, PO document and available commercial details]
 ```
 
 ### Decision and exception paths — provisional Mermaid flowchart
@@ -220,10 +217,7 @@ flowchart TD
     O -- No Bid --> P[Capture reason, owner and date]
     O -- Closed Lost --> Q[Capture loss reason; competitor / feedback if known]
     O -- On Hold --> R[Capture reason, initiator, date, owner and expected resume date]
-    O -- Closed Won --> S[Record outcome separately from PO receipt]
-    S --> T{PO received?}
-    T -- Yes --> U[Record receipt and attach PO]
-    T -- No --> V[Keep PO receipt outstanding]
+    O -- PO received --> S[Close as Won: record PO date and value, attach PO]
 ```
 
 ### Step 1 — Lead capture and Sales evaluation
@@ -299,7 +293,7 @@ The following field names, picklist labels, stage values and approval/report beh
 
 - Capture stage, probability and forecast category as related fields; apply stage-gate validations and conditional fields only when relevant to the selected stage.
 - The source also references stage-gate validations and conditional fields but does not specify the exact validation rules or which fields are conditionally required. Keep these as stakeholder-validation items.
-- Do not treat Closed Won as equivalent to PO receipt; preserve the PRD's lifecycle boundary and separate PO-receipt tracking.
+- Closed Won is coupled with PO receipt: an opportunity is marked Closed Won only when its PO is received, and closing as Won records the PO receipt. There is no "Closed Won without PO" state.
 
 **Commercial summary**
 - Calculate/display **Total Deal Size First Year = ARR + One Time**.
@@ -324,7 +318,7 @@ The following field names, picklist labels, stage values and approval/report beh
 - **On Hold:** capture reason, client/NPST initiator, initiator/date, expected resume date, owner and history; exact required fields to confirm.
 - **No Bid:** capture reason, owner and date.
 - **Closed Lost:** capture reason, competitor where known, client feedback where available and date.
-- **Closed Won:** record outcome but distinguish it from PO receipt.
+- **Closed Won:** recorded only on PO receipt; capture PO date and PO value (and attach the PO) when closing as Won.
 - Reopening/changing an outcome requires authorized action and audit; exact rule to confirm.
 
 ### RFP/Tender document extraction — Scope 2 (separate from Scope 1 baseline workflow)
@@ -635,14 +629,14 @@ flowchart TD
 ### Step 10 — Opportunity outcome and PO receipt
 **Actor:** Sales owner/authorized user.
 1. Record outcome using the confirmed stage model.
-2. When a PO is received, record PO receipt date/status and attach/link the PO.
+2. Closed Won and PO receipt are coupled: when the PO is received, close the opportunity as **Closed Won** and record the PO date and PO value, and attach/link the PO.
 3. Capture PO-received commercial details for comparison where applicable.
-4. Distinguish **PO Received** from **Closed Won**.
+4. An opportunity whose PO has not been received stays in its open stage (or On Hold); it is not marked Closed Won.
 5. Preserve pre-PO opportunity and commercial history.
 
 **Boundary and edge cases:**
 - Scope 1 records PO receipt only; no validation, acceptance or decline.
-- Closed Won without a PO remains distinct from PO Received.
+- There is no Closed Won without a PO: Closed Won means the PO has been received.
 - PO values may differ; show variance where data exists.
 - Multiple POs per opportunity may be possible; support decision requires confirmation.
 - Missing PO details must not be fabricated or treated as validated.
@@ -805,7 +799,7 @@ For compliance seeding, knowledge-base suggestions remain advisory; SMEs validat
 
 ### US-6 — Sales records PO receipt
 **As an authorized user,** I want to record PO receipt and attach the PO.
-- PO receipt is distinct from Closed Won.
+- Recording PO receipt is the Closed Won outcome; closing as Won requires the PO date and PO value.
 - PO document can be attached/linked.
 - PO validation/acceptance is not required in Scope 1.
 
@@ -951,7 +945,7 @@ The following register consolidates overlapping questions from the earlier draft
 2. Define the relationship among lead qualification, Sales synopsis/recommendation, P&L review, Opportunity Evaluation and conversion; identify the authoritative conversion trigger and whether any authorized direct path exists.
 3. Decide whether Sales synopsis/P&L review is a single proposal-stage gate or multiple explicitly distinct gates; specify which opportunity/proposal types require it, required synopsis content, routing, alternate approvers and whether P&L may return for clarification.
 4. Confirm the canonical opportunity stage/status/outcome model and allowed transitions, including Salesforce mappings (Qualification 10%/Pipeline; Needs Analysis 35%/Pipeline; Impact Analysis 50%/Pipeline; Proposal TBD; Negotiation 90%/Commit; Closed Won 100%/Closed; Closed Lost TBD), NPST candidate stages, and treatment of No Bid and On Hold.
-5. Define stage-gate validations and conditional required fields; clarify whether stage, status and outcome are separate data concepts and how PO Received is represented separately from Closed Won.
+5. Define stage-gate validations and conditional required fields; clarify whether stage, status and outcome are separate data concepts. (Decided: Closed Won is coupled with PO receipt.)
 6. Define the On Hold resume path, owner, expected resume date behavior and transition back to active pursuit.
 7. Confirm Lead field/picklist values and configurability, including Lead Source, Rating, Employee Referral, approver selection and product-dependent selections.
 8. Confirm the opportunity evaluation criteria and whether the decision is mandatory for every conversion path.
@@ -1028,6 +1022,7 @@ This version applies clear corrections from the conflict/repetition audit while 
 - Consolidated overlapping open questions into a grouped decision register; duplicate questions on Fast-Track review, rejection mapping, mandate breach, brief fields, access, routing, stage model, conversion, PO handling, commercial capture and Salesforce TBDs are merged.
 - Consolidated duplicated decision-table rows into one current-decision table.
 - Normalized terminology to P&L Head, Tech Lead, Scope 1 and Cold / Unqualified where applicable.
+- Decided that Closed Won is coupled with PO receipt: closing as Won requires and records the PO date and value; there is no Closed Won without PO.
 - Preserved unresolved conflicts—including P&L gate placement, conversion trigger, stage/status/outcome model, CXO precedence, multiple POs, ARR/One Time definitions, IMPS classification and role permissions—as explicit open decisions rather than silently choosing a policy.
 
 **Pre-final validation still required:** review the open decision register with Sales, Pre-Sales/Solution, P&L, leadership and engineering owners; confirm the authoritative workflow/stage model; then update the diagrams and acceptance criteria before approval.

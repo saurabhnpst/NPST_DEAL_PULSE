@@ -1,4 +1,5 @@
 import { joinMulti, splitMulti } from '../data/defaults.js';
+import { istCalendarYmd } from '../lib/istDateTime.js';
 
 const APPROVAL_FROM_API = {
   None: 'none',
@@ -34,7 +35,7 @@ export function apiLeadToUi(api, userName = (id) => id || '—') {
     status: api.status || 'New',
     owner: userName(api.ownerId),
     ownerId: api.ownerId || '',
-    created: api.createdAt ? String(api.createdAt).slice(0, 10) : '',
+    created: api.createdAt ? istCalendarYmd(new Date(api.createdAt)) : '',
     leadSource: api.leadSource || '',
     employeeReferral: api.employeeReferral || '',
     rating: api.rating || '',

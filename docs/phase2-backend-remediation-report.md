@@ -46,7 +46,7 @@
 1. `import * as express from 'express'` — fixes runtime `express is not a function`.
 2. `requestPathname()` in `gateway-proxy.ts` — HPM v3 was passing full URL to router; caused `No upstream for http://localhost:…/api/v1/leads`.
 
-**Port 3000:** Responds **401 Unauthorized** (Grafana-style JSON), **not** DealPlus gateway. Gateway verified on **3010** after `PORT=3010 npm run start:gateway`.
+**Port 3000:** Responds **401 Unauthorized** (Grafana-style JSON), **not** DealPulse gateway. Gateway verified on **3010** after `PORT=3010 npm run start:gateway`.
 
 **Verified via gateway (3010):**
 

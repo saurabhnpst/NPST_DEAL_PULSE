@@ -1,0 +1,57 @@
+{
+  "about": "Default Tech Lead per product. To use a real person, replace the number next to the product with their user id and run: npm run seed:tech-leads (from backend/). Placeholders cannot sign in.",
+  "productTechLeads": {
+    "MMS": 9001,
+    "TMS": 9002,
+    "UPI": 9003,
+    "IMPS": 9004,
+    "Superapp": 9005,
+    "BBPS": 9006,
+    "RIDP": 9007,
+    "Qynx": 9008,
+    "Evok": 9009,
+    "ONDC": 9010
+  },
+  "placeholders": [
+    {
+      "id": 9001,
+      "name": "Tech Lead – MMS"
+    },
+    {
+      "id": 9002,
+      "name": "Tech Lead – TMS"
+    },
+    {
+      "id": 9003,
+      "name": "Tech Lead – UPI"
+    },
+    {
+      "id": 9004,
+      "name": "Tech Lead – IMPS"
+    },
+    {
+      "id": 9005,
+      "name": "Tech Lead – Superapp"
+    },
+    {
+      "id": 9006,
+      "name": "Tech Lead – BBPS"
+    },
+    {
+      "id": 9007,
+      "name": "Tech Lead – RIDP"
+    },
+    {
+      "id": 9008,
+      "name": "Tech Lead – Qynx"
+    },
+    {
+      "id": 9009,
+      "name": "Tech Lead – Evok"
+    },
+    {
+      "id": 9010,
+      "name": "Tech Lead – ONDC"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import {
   EmptyDocumentError,
   mapDocumentServiceHttpStatus,
 } from '../common/exceptions/document.errors';
+import { serviceAuthHeaders } from '../../../../libs/common/src/auth/internal-identity';
 
 export interface DocumentRequestAuth {
   userAuthorization?: string;
@@ -32,6 +33,17 @@ export interface DocumentEntityLinkPayload {
   entityId: string;
   /** Maps to Document Service `relationshipType` (default `RFP`). */
   relationshipType?: string;
+}
+
+/** Ends (soft-deletes) links in Document Service; ended links stay as history there. */
+export interface DocumentEndLinksPayload {
+  entityType: 'lead' | 'rfp' | 'opportunity';
+  entityId: string;
+  /** Only end links of this document; all documents of the entity when omitted. */
+  documentId?: string;
+  relationshipType?: string;
+  /** UPPER_SNAKE_CASE reason code, e.g. RFP_DELETED. */
+  reason: string;
 }
 
 @Injectable()
@@ -144,6 +156,35 @@ export class DocumentServiceClient {
     }
   }
 
+  /** Ends matching active links; idempotent (0 ended when none are active). Returns the count. */
+  async endEntityLinks(
+    payload: DocumentEndLinksPayload,
+    auth?: DocumentRequestAuth,
+    actorId?: string,
+  ): Promise<number> {
+    const url = `${this.config.baseUrl}/api/v1/entity-documents/end-links`;
+    const body = { ...payload, entityType: payload.entityType.toUpperCase() };
+    const response = await this.request(url, {
+      method: 'POST',
+      auth,
+      expectJson: true,
+      body: JSON.stringify(body),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(actorId?.trim() ? { 'x-user-id': actorId.trim() } : {}),
+      },
+    });
+    if (!response.ok) {
+      this.logger.warn(
+        `Ending document links failed entityType=${body.entityType} entityId=${body.entityId} status=${response.status}`,
+      );
+      throw mapDocumentServiceHttpStatus(response.status, payload.documentId ?? payload.entityId);
+    }
+    const parsed: unknown = await response.json().catch(() => null);
+    const count = (parsed as { endedCount?: unknown } | null)?.endedCount;
+    return typeof count === 'number' ? count : 0;
+  }
+
   private async request(
     url: string,
     options: {
@@ -158,6 +199,7 @@ export class DocumentServiceClient {
       Accept: options.expectJson ? 'application/json' : 'application/pdf',
       ...this.buildAuthHeaders(options.auth),
       ...options.headers,
+      ...serviceAuthHeaders('rfp-service', options.method, url),
     };
 
     const timeoutMs = Math.max(

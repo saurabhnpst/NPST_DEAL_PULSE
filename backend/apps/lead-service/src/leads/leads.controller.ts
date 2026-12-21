@@ -5,10 +5,12 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  MethodNotAllowedException,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -17,11 +19,13 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { SalesManagerGuard } from '../../../../libs/common/src/auth/sales-manager.guard';
 import { Lead } from '../entities/lead.entity';
 import { ChangedBy } from '../common/decorators/changed-by.decorator';
 import { AssessNeedDto } from './dto/assess-need.dto';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
+import { LeadOwnerGuard } from './lead-owner.guard';
 import { LeadsService } from './leads.service';
 import { LinkOpportunityDto, RejectLeadDto } from './dto/approval-outcome.dto';
 
@@ -32,8 +36,9 @@ export class LeadsController {
   constructor(private readonly leadsService: LeadsService) {}
 
   @Post()
+  @UseGuards(SalesManagerGuard)
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create a lead' })
+  @ApiOperation({ summary: 'Create a lead (Sales Manager role, checked against the signed-in session)' })
   @ApiResponse({ status: 201, type: Lead })
   create(
     @Body() dto: CreateLeadDto,
@@ -59,6 +64,7 @@ export class LeadsController {
   }
 
   @Patch(':id')
+  @UseGuards(LeadOwnerGuard)
   @ApiOperation({ summary: 'Update lead fields (immutable audit fields ignored)' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: Lead })
@@ -71,18 +77,15 @@ export class LeadsController {
   }
 
   @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Soft-delete a lead' })
+  @ApiOperation({ summary: 'Disabled: leads are never deleted' })
   @ApiParam({ name: 'id', format: 'uuid' })
-  @ApiResponse({ status: 204 })
-  remove(
-    @Param('id', ParseUUIDPipe) id: string,
-    @ChangedBy() changedBy?: string,
-  ): Promise<void> {
-    return this.leadsService.remove(id, changedBy);
+  @ApiResponse({ status: 405, description: 'Leads cannot be deleted' })
+  remove(): never {
+    throw new MethodNotAllowedException('Leads cannot be deleted');
   }
 
   @Post(':id/working')
+  @UseGuards(LeadOwnerGuard)
   @ApiOperation({ summary: 'Move lead to Working stage (Stage 2)' })
   moveToWorking(
     @Param('id', ParseUUIDPipe) id: string,
@@ -92,6 +95,7 @@ export class LeadsController {
   }
 
   @Post(':id/assess-need')
+  @UseGuards(LeadOwnerGuard)
   @ApiOperation({
     summary:
       'Assess need (Yes -> approval path; No -> Unqualified or Nurturing)',

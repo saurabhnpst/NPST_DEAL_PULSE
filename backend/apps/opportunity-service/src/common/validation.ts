@@ -11,6 +11,7 @@ import {
   Max,
   MaxLength,
   Min,
+  registerDecorator,
   ValidateIf,
 } from 'class-validator';
 
@@ -56,6 +57,16 @@ export const ChoiceField = (values: readonly string[], nullable = true) =>
   applyDecorators(optional(nullable), IsIn(values as string[]));
 
 export const YesNoField = () => ChoiceField(YES_NO);
+
+/** A field the API never changes here: sending it is refused with `message` instead of being ignored. */
+export const LockedField = (message: string): PropertyDecorator => (target, property) =>
+  registerDecorator({
+    name: 'lockedField',
+    target: target.constructor,
+    propertyName: String(property),
+    options: { message },
+    validator: { validate: (value: unknown) => value === undefined },
+  });
 
 /** Ids owned by other services (users, accounts, leads, documents). */
 export const RefIdField = () =>

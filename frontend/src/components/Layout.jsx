@@ -9,7 +9,8 @@ export default function Layout({ children }) {
   const nav = useNavigate();
   const loc = useLocation();
   const items = NAV_ITEMS.filter((n) => vertical.nav.includes(n.path));
-  const allowed = loc.pathname === '/' || vertical.nav.some((p) => p !== '/' && loc.pathname.startsWith(p));
+  // The product catalogue is open to every vertical (view only); changes are admin-only on the server.
+  const allowed = loc.pathname === '/' || loc.pathname === '/catalogue' || vertical.nav.some((p) => p !== '/' && loc.pathname.startsWith(p));
 
   return (
     <div className="shell">
@@ -21,6 +22,16 @@ export default function Layout({ children }) {
           {items.map((n) => (
             <NavLink key={n.path} to={n.path} end={n.path === '/'} className={({ isActive }) => (isActive ? 'nav-a on' : 'nav-a')}>{n.label}</NavLink>
           ))}
+        </nav>
+        {import.meta.env.VITE_ENABLE_EXECUTIVE_DASHBOARD === 'true' && (
+          <nav aria-label="Leadership" className="navgroup">
+            <div className="navlabel">Leadership</div>
+            <NavLink to="/executive" className={({ isActive }) => (isActive ? 'nav-a on' : 'nav-a')}>Executive dashboard</NavLink>
+          </nav>
+        )}
+        <nav aria-label="Configuration" className="navgroup">
+          <div className="navlabel">Configuration</div>
+          <NavLink to="/catalogue" className={({ isActive }) => (isActive ? 'nav-a on' : 'nav-a')}>Product catalogue</NavLink>
         </nav>
         <nav aria-label="Account" className="navgroup">
           <div className="navlabel">Account</div>

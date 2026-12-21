@@ -1,6 +1,6 @@
 # Opportunity field mapping
 
-This document maps the **DealPlus frontend Opportunity implementation** (source of truth for UI) to **Opportunity Fields.xlsx** API names. Reference: `Opportunity Information.docx` (stage names only in export). Backend: `backend/apps/opportunity-service` scaffold only (health endpoint).
+This document maps the **DealPulse frontend Opportunity implementation** (source of truth for UI) to **Opportunity Fields.xlsx** API names. Reference: `Opportunity Information.docx` (stage names only in export). Backend: `backend/apps/opportunity-service` scaffold only (health endpoint).
 
 Generated: 2026-11-20
 

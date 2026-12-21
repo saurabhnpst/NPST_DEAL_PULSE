@@ -32,9 +32,9 @@ Contract for the API gateway, the frontend and other services. Interactive versi
 ### Who can do what
 | Action | Role needed (from the Auth Service) |
 |---|---|
-| Approve / change / return a technical assignment | `SOLUTION_MANAGER` |
-| Accept / return a handoff | `SOLUTION_MANAGER` |
-| Be a handoff's Solutions owner | `PRESALES` |
+| Approve / change / return a technical assignment | Pre-Sales/Solution (`presales` in Auth → `SOLUTION_MANAGER` check) |
+| Accept / return a handoff | Pre-Sales/Solution (`presales`) |
+| Be a handoff's Solutions owner | Pre-Sales/Solution (`presales` → `PRESALES` check) |
 | Be a Tech Lead | any **active** user |
 | Everything else | any user (the gateway controls access) |
 
@@ -68,7 +68,7 @@ PENDING_APPROVAL ──approve──▶ APPROVED  (Tech Lead notified + added to
 
 | Method & path | Body | What happens |
 |---|---|---|
-| `POST /assignments/opportunity/:opp/requirements` | `{ requirements: [{ requirementRef, title*, details, productTsp, products[] }] }` (1–500) | **Used by the RFP Service.** Saves requirements (a `requirementRef` already received is skipped), classifies them, proposes assignments. Returns `{ added, skippedAsDuplicate, opportunityId, assignments[], reviewQueue[] }`. |
+| `POST /assignments/opportunity/:opp/requirements` | `{ requirements: [{ requirementRef, rfpRequirementId?, rfpId?, title*, …traceability, productTsp, products[] }] }` (1–500) | **Used by the RFP Service.** Upserts by `rfpRequirementId` or `requirementRef`; identical repeat pulls are no-ops (`unchanged`). Returns `{ added, updated, unchanged, skippedAsDuplicate, opportunityId, assignments[], reviewQueue[] }`. |
 | `POST /assignments/opportunity/:opp/auto-assign` | — | No requirements yet → fetches confirmed ones from the RFP Service. Re-checks review items with one product (e.g. after the master was fixed). Proposes. Same response shape. |
 | `POST /assignments/opportunity/:opp` | `productTsp`*, `techLeadUserId`*, `comment` | Manual proposal (e.g. product has no default). Waiting requirements of that product join it. 409 if that product is already APPROVED (use `change`). |
 | `GET /assignments/opportunity/:opp` | — | `{ opportunityId, assignments: [ …with requirements[] ], reviewQueue: [] }` |
@@ -95,9 +95,9 @@ Assignment object: `{ id, opportunityId, productTsp, vertical, status, proposedT
 |---|---|---|
 | `GET /requirements/review-queue?opportunityId=` | — | UNMAPPED + NEEDS_REVIEW requirements |
 | `PATCH /requirements/:id` | `productTsp`* (string, or `null` = not mapped) | Re-classified; if MAPPED it joins (or creates) that product's proposal |
-| `GET /requirements/:id/history` | — | |
+| `GET /requirements/:id/history` | — | Includes `RFP_SOURCE_SYNC` (metadata field before/after in `snapshot.changes`) and `RFP_INTAKE_CLASSIFICATION` (RFP pull product mapping; distinct from `MAPPED` / Solution Manager review actions). Manual queue actions remain `MAPPED` / `SENT_TO_REVIEW`. |
 
-Requirement object: `{ id, opportunityId, requirementRef, title, details, productTsp, status, reviewReason, technicalAssignmentId, source (API/RFP), createdByUserId, createdAt, updatedAt }`
+Requirement object: `{ id, opportunityId, rfpRequirementId?, rfpId?, requirementRef, clauseRef?, title, details, pageNumber?, evidence?, extractionMethod?, textStatus?, decisionAction?, decisionAt?, catalogueProductId?, catalogueModuleId?, catalogueModuleName?, productTsp, status, reviewReason, technicalAssignmentId, source (API/RFP), createdByUserId, createdAt, updatedAt }` (traceability fields nullable for legacy rows)
 
 ## 4. Sales → Pre-Sales handoffs
 
@@ -111,11 +111,11 @@ RETURNED
 
 | Method & path | Body | What happens |
 |---|---|---|
-| `POST /handoffs` | `title`*, `opportunityId`, `leadId`, `synopsisId`, `requestedSupport`, `dueDate`, `pendingInputs[]`, `assigneeUserId` | Sales asks for support (requester = `x-user-id`). Suggested assignee is notified. |
+| `POST /handoffs` | `title`*, `opportunityId`, `leadId`, `synopsisId`, `requestedSupport`, `dueDate`, `pendingInputs[]`, `assigneeUserId`* | **Sales only.** Asks for support and names the Pre-Sales person. |
 | `GET /handoffs?opportunityId&assigneeUserId&status&page&limit` | — | "My Pre-Sales work": `?assigneeUserId=5` |
 | `GET /handoffs/:id`, `GET /handoffs/:id/history` | — | |
-| `PATCH /handoffs/:id` | `title`, `opportunityId`, `requestedSupport`, `dueDate`, `pendingInputs` | Linking an opportunity to an ACCEPTED handoff syncs its Pre-Sales owner |
-| `POST /handoffs/:id/accept` | `assigneeUserId` (required unless already set), `opportunityId` | **Solution Manager.** Assignee must be PRESALES. If an opportunity is linked → it becomes the opportunity's **Pre-Sales owner** and is added to People as `Pre-Sales`. |
+| `PATCH /handoffs/:id` | `title`, `opportunityId`, `requestedSupport`, `dueDate`, `pendingInputs` | **Sales only.** Linking an opportunity to an ACCEPTED handoff syncs its Pre-Sales owner |
+| `POST /handoffs/:id/accept` | `opportunityId` | **Pre-Sales.** Keeps the person Sales named; another `assigneeUserId` is refused. On a linked RFP deal that person becomes the **Pre-Sales owner**; on any linked deal they are added to People. |
 | `POST /handoffs/:id/return` | `note`* | **Solution Manager.** Back to Sales with questions. |
 | `POST /handoffs/:id/resubmit` | `note` | Sales answered → REQUESTED |
 | `POST /handoffs/:id/complete` | `note` | ACCEPTED → COMPLETED |

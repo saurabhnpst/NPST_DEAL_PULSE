@@ -1,3 +1,5 @@
+import { isFutureDateOnly, todayDateOnly } from '../lib/istDateTime.js';
+
 // Real-time field validators shared by the lead and opportunity forms.
 // Each validate*() returns a map of { field: message }. Empty map = valid.
 
@@ -42,7 +44,7 @@ const required = (errors, v, key) => {
 export function validateLead(v = {}) {
   const e = {};
   required(e, v, 'recordType');
-  required(e, v, 'lastName');
+  required(e, v, 'firstName');
   required(e, v, 'company');
   required(e, v, 'leadSource');
   required(e, v, 'rating');
@@ -59,13 +61,8 @@ export function validateLead(v = {}) {
   return e;
 }
 
-export const todayISO = () => new Date().toISOString().slice(0, 10);
-export const isFutureDate = (iso) => {
-  const d = new Date(String(iso || '') + 'T00:00:00');
-  if (isNaN(d)) return false;
-  const t = new Date(); t.setHours(0, 0, 0, 0);
-  return d.getTime() > t.getTime();
-};
+export const todayISO = () => todayDateOnly();
+export const isFutureDate = (iso) => isFutureDateOnly(iso);
 
 export function validateOpportunity(v = {}, { requireLead = false } = {}) {
   const e = {};
@@ -78,9 +75,11 @@ export function validateOpportunity(v = {}, { requireLead = false } = {}) {
   required(e, v, 'closeDate');
   if (!e.closeDate && !isFutureDate(v.closeDate)) e.closeDate = 'Enter a valid future date';
   const arr = Number(v.arr);
-  if (!(arr > 0)) e.arr = 'Enter the deal size ARR (greater than 0)';
   const oneTime = Number(v.oneTime);
-  if (v.oneTime !== undefined && v.oneTime !== '' && Number.isNaN(oneTime)) e.oneTime = 'Enter a valid amount';
+  if (v.arr !== undefined && v.arr !== '' && (Number.isNaN(arr) || arr < 0)) e.arr = 'Enter a valid amount';
+  if (v.oneTime !== undefined && v.oneTime !== '' && (Number.isNaN(oneTime) || oneTime < 0)) e.oneTime = 'Enter a valid amount';
+  // Total Deal Size First Year = ARR + One Time; either may be 0, but not both.
+  if (!e.arr && !e.oneTime && (arr || 0) + (oneTime || 0) <= 0) e.arr = 'Enter ARR and/or One Time Fees (ARR + One Time must be greater than 0)';
   return e;
 }
 

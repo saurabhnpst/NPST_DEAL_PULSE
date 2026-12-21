@@ -1,3 +1,5 @@
+import { plusDaysDateOnly, todayDateOnly } from '../lib/istDateTime.js';
+
 // Default values used when creating a lead or an opportunity.
 // Picklist fields get empty or system defaults — no prefilled business records.
 
@@ -41,12 +43,14 @@ export const LEAD_STATUSES = ['New', 'Working', 'Nurturing', 'Unqualified', 'Qua
 export const DISQUALIFICATION_REASONS = ['No budget', 'No need', 'Wrong product fit', 'Chose a competitor', 'Duplicate lead', 'Not reachable', 'Other'];
 export const YES_NO = ['Yes', 'No'];
 
+// Probabilities follow the PRD source table; Proposal and Closed Lost are TBD in the PRD and keep their earlier values.
+// Keep in sync with backend/apps/opportunity-service/src/stages/stage-definitions.ts.
 export const STAGES = [
   { name: 'Qualification', prob: 10, forecast: 'Pipeline', open: true },
-  { name: 'Needs Analysis', prob: 25, forecast: 'Pipeline', open: true },
-  { name: 'Impact Analysis', prob: 40, forecast: 'Pipeline', open: true },
+  { name: 'Needs Analysis', prob: 35, forecast: 'Pipeline', open: true },
+  { name: 'Impact Analysis', prob: 50, forecast: 'Pipeline', open: true },
   { name: 'Proposal', prob: 60, forecast: 'Best Case', open: true },
-  { name: 'Negotiation', prob: 80, forecast: 'Commit', open: true },
+  { name: 'Negotiation', prob: 90, forecast: 'Commit', open: true },
   { name: 'Closed Won', prob: 100, forecast: 'Closed', open: false },
   { name: 'Closed Lost', prob: 0, forecast: 'Omitted', open: false },
   { name: 'No Bid', prob: 0, forecast: 'Omitted', open: false },
@@ -80,9 +84,8 @@ export const FY27_MONTHS = [
 ];
 export const OVERRIDE_REASONS = ['Customer timeline/urgency', 'Competitive pressure', 'Budget / fiscal cycle', 'Management directive', 'Strategic deal', 'Other'];
 
-const iso = (d) => d.toISOString().slice(0, 10);
-export const today = () => iso(new Date());
-export const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+export const today = () => todayDateOnly();
+export const plusDays = (n) => plusDaysDateOnly(n);
 
 /** Default values for the "New lead" form. */
 export function defaultLead(user) {

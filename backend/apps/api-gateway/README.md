@@ -1,6 +1,6 @@
 # api-gateway
 
-NestJS application scaffold for the DealPlus Gateway capability.
+NestJS application scaffold for the DealPulse Gateway capability.
 
 - Entry point: `src/main.ts`
 - Module: `src/app.module.ts`

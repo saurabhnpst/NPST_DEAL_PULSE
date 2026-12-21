@@ -1,3 +1,4 @@
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import {
   Body,
   Controller,
@@ -30,6 +31,7 @@ export class EvidenceController {
   constructor(private readonly evidenceService: EvidenceService) {}
 
   @Post()
+  @AllowRoles('presales')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Add evidence reference to a matrix requirement',
@@ -77,6 +79,7 @@ export class EvidenceController {
   }
 
   @Patch(':evidenceId')
+  @AllowRoles('presales')
   @ApiOperation({ summary: 'Update evidence metadata' })
   @ApiParam({ name: 'assessmentId', format: 'uuid' })
   @ApiParam({ name: 'entryId', format: 'uuid' })
@@ -92,6 +95,7 @@ export class EvidenceController {
   }
 
   @Delete(':evidenceId')
+  @AllowRoles('presales')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove evidence reference' })
   @ApiParam({ name: 'assessmentId', format: 'uuid' })

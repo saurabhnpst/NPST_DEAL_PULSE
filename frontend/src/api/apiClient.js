@@ -1,6 +1,23 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3010/api/v1';
-const AUTH_BASE = import.meta.env.VITE_AUTH_BASE_URL ?? '';
-const CSRF_STORAGE_KEY = 'dealplus.csrfToken';
+/** Dev default uses Vite proxy (`/api` → gateway); production / explicit env use absolute URLs. */
+export function resolveApiBase() {
+  const raw = import.meta.env.VITE_API_BASE_URL;
+  if (raw != null && String(raw).trim() !== '') {
+    return String(raw).trim().replace(/\/$/, '');
+  }
+  if (import.meta.env.DEV) return '/api/v1';
+  return 'http://localhost:3010/api/v1';
+}
+
+export function resolveAuthOrigin() {
+  const raw = import.meta.env.VITE_AUTH_BASE_URL;
+  if (raw != null && String(raw).trim() !== '') {
+    return String(raw).trim().replace(/\/$/, '');
+  }
+  return resolveApiBase().replace(/\/api\/v1\/?$/, '') || '';
+}
+
+const API_BASE = resolveApiBase();
+const CSRF_STORAGE_KEY = 'dealpulse.csrfToken';
 const UNSAFE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 const DEFAULT_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS || 120000);
 
@@ -43,11 +60,27 @@ export function clearCsrfToken() {
   }
 }
 
+function networkErrorMessage(cause) {
+  if (cause?.name === 'AbortError') {
+    return 'Request timed out. Try again or increase VITE_API_TIMEOUT_MS.';
+  }
+  const base = cause?.message || 'Failed to fetch';
+  const hint = import.meta.env.DEV
+    ? ' Ensure the backend is running (`npm run start:backend`), then restart Vite (`npm run start:frontend` from the repo root). If your PC uses an HTTP proxy, add `localhost` and `127.0.0.1` to proxy bypass / NO_PROXY, then hard-refresh the browser.'
+    : ' Check network connectivity and that the API gateway allows your browser origin.';
+  return `${base}.${hint}`;
+}
+
 async function loadCsrfToken() {
   const existing = getCsrfToken();
   if (existing) return existing;
-  const base = AUTH_BASE || API_BASE.replace(/\/api\/v1\/?$/, '');
-  const res = await fetch(`${base}/api/auth/csrf`, { credentials: 'include' });
+  const base = resolveAuthOrigin();
+  let res;
+  try {
+    res = await fetch(`${base}/api/auth/csrf`, { credentials: 'include' });
+  } catch (cause) {
+    throw new Error(networkErrorMessage(cause));
+  }
   if (!res.ok) {
     clearCsrfToken();
     throw new Error(`CSRF fetch failed (${res.status})`);
@@ -70,7 +103,11 @@ async function parseErrorBody(res) {
   const text = await res.text();
   try {
     const json = JSON.parse(text);
+    const details = json?.error?.details;
+    // "Validation failed" alone does not say what to fix; the details do
+    const reasons = json?.error?.code === 'VALIDATION_ERROR' && Array.isArray(details) ? details.filter((d) => typeof d === 'string').join('; ') : '';
     const msg =
+      reasons ||
       json?.error?.message ||
       json?.message ||
       (Array.isArray(json?.message) ? json.message.join(', ') : null);
@@ -96,6 +133,8 @@ export async function apiFetch(path, init = {}) {
   let res;
   try {
     res = await fetch(url, { ...init, headers, credentials: 'include', signal: controller.signal });
+  } catch (cause) {
+    throw new Error(networkErrorMessage(cause));
   } finally {
     clearTimeout(timeout);
   }
@@ -125,6 +164,8 @@ export async function apiUpload(path, formData, init = {}) {
   let res;
   try {
     res = await fetch(url, { method, ...init, body: formData, headers, credentials: 'include', signal: controller.signal });
+  } catch (cause) {
+    throw new Error(networkErrorMessage(cause));
   } finally {
     clearTimeout(timeout);
   }

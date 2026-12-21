@@ -21,6 +21,7 @@ import { AmendmentComparisonService } from './amendment-comparison.service';
 import { RfpExtractionExecutionService } from './rfp-extraction-execution.service';
 import { RfpExtractionOrchestrationService } from './rfp-extraction-orchestration.service';
 import { RfpInformationExtractionController } from './rfp-information-extraction.controller';
+import { AiFieldReviewService } from './ai-field-review.service';
 import { RfpReviewService } from './rfp-review.service';
 import { RfpVersionService } from './rfp-version.service';
 
@@ -49,9 +50,10 @@ import { RfpVersionService } from './rfp-version.service';
     RfpExtractionOrchestrationService,
     RfpExtractionExecutionService,
     RfpReviewService,
+    AiFieldReviewService,
     AmendmentComparisonService,
     InformationExtractionProcessor,
   ],
-  exports: [RfpExtractionOrchestrationService, RfpVersionService],
+  exports: [RfpExtractionOrchestrationService, RfpVersionService, AiFieldReviewService],
 })
 export class InformationExtractionModule {}

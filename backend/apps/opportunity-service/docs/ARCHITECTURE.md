@@ -1,8 +1,8 @@
 # Opportunity Service: Architecture
 
-## 1. Where it sits in DealPlus
+## 1. Where it sits in DealPulse
 
-DealPlus is a sales CRM for NPST: lead → RFP → opportunity → proposal and approval → PO → delivery.
+DealPulse is a sales CRM for NPST: lead → RFP → opportunity → proposal and approval → PO → delivery.
 It's built as **12 NestJS apps in one monorepo** (`backend/apps/*`). Each service owns its own MySQL database.
 
 ```mermaid
@@ -157,8 +157,8 @@ stateDiagram-v2
 
 ## For you: the project in plain words
 
-**What is DealPlus?** NPST sells payment software (UPI, BBPS, IMPS…) to banks. A sale takes months.
-DealPlus is the app the sales team uses to track each deal from the first conversation to the signed purchase order (PO).
+**What is DealPulse?** NPST sells payment software (UPI, BBPS, IMPS…) to banks. A sale takes months.
+DealPulse is the app the sales team uses to track each deal from the first conversation to the signed purchase order (PO).
 
 **The journey of one deal**
 1. A **lead** comes in, e.g. "Axis Bank may want a UPI switch". That's the Lead Service.

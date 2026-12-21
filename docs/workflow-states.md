@@ -1,4 +1,4 @@
-# DealPlus workflow states
+# DealPulse workflow states
 
 **Status:** Candidate state model from PRDs. Exact labels and transitions remain TBD where marked.  
 **Rule:** Use `docs/TBD-register.md` before changing states. Do not silently replace source-defined stages.
@@ -30,10 +30,12 @@ Source-defined stage list and probability mapping: TBD-02, TBD-56, TBD-57.
 | Needs Analysis | progress | Impact Analysis | Preserve Impact Analysis; reconcile before finalizing |
 | Impact Analysis | progress | Proposal | RFP/compliance work may be active |
 | Proposal | progress | Negotiation | Commercial revisions tracked |
-| Negotiation | record outcome | Closed Won / Closed Lost / No Bid / On Hold | Outcome fields required per PRD |
-| On Hold | resume | prior stage or agreed stage | Resume rule TBD |
-| Closed Won | PO received | PO Received | Distinct from Closed Won |
-| Closed Won | no PO yet | Closed Won without PO | PO receipt outstanding |
+| Negotiation | record outcome | Closed Won / Closed Lost / No Bid / On Hold | Outcome fields required per PRD; Closed Won only on PO receipt (PO date + value required) |
+| Any open stage | put on hold (Sales) | On Hold | Reason required |
+| On Hold | request re-evaluation (owning Sales user) | On Hold | Reason required; one open request at a time |
+| On Hold | reopen (P&L Head) | the open stage the P&L Head chooses | Only after a request from the owning Sales user |
+| On Hold | decline (P&L Head) | On Hold | Comment required; Sales may ask again |
+| On Hold | close (owning Sales user) | Closed Won / Closed Lost / No Bid | Closed Won still needs the PO date and value |
 
 ## Proposal
 
@@ -54,8 +56,8 @@ Scope 1 records receipt only. No validation, acceptance or decline. Multiple POs
 
 | From | Action | To | Notes |
 |---|---|---|---|
-| Closed Won | record PO receipt date/document/details | PO Received | Attach/link PO; no validation |
-| PO Received | compare commercial data | variance view where data exists | PO values may differ |
+| Open stage | PO received → close as Won (PO date, value, document) | Closed Won | Closed Won and PO receipt are coupled; no validation |
+| Closed Won | compare commercial data | variance view where data exists | PO values may differ |
 
 ## Cross-track rules
 

@@ -16,6 +16,8 @@ import { OpportunityClient } from '../integrations/opportunity.client';
 import { HistoryService } from '../history/history.service';
 import { ASSIGNMENT_EVENTS, AssignmentEventPublisher } from '../events/assignment-event.publisher';
 import { ProductVerticalsService } from '../product-verticals/product-verticals.service';
+import { findExistingIntakeRow, traceabilityFromInput } from './requirement-intake';
+import { planIntakeUpdate } from './requirement-traceability-audit';
 import { classifyRequirement, productsOf, RequirementInput } from './requirement-rules';
 import { ListAssignmentsQueryDto } from './assignments.dto';
 
@@ -119,19 +121,30 @@ export class AssignmentsService {
    *  2. re-check review items that have one product (e.g. the master was fixed since)
    *  3. create / update proposals
    */
+  /**
+   * Pull confirmed requirements from RFP Service and merge into assignment intake (idempotent).
+   * Safe to repeat: updates traceability metadata and classification without duplicating rows.
+   */
+  async syncFromRfp(opportunityId: string, actorUserId?: number) {
+    const opp = await this.lookup.opportunity(opportunityId);
+    const fromRfp = await this.rfp.getConfirmedRequirements(opp.publicId);
+    if (!fromRfp.length) {
+      throw new BadRequestException(
+        `No confirmed RFP requirements for ${opp.publicId}. Link the RFP to this opportunity and confirm Sales Manager product decisions first.`,
+      );
+    }
+    return this.saveRequirementsAndPropose(opp.publicId, fromRfp, 'RFP', actorUserId);
+  }
+
   async autoAssign(opportunityId: string, actorUserId?: number) {
     const opp = await this.lookup.opportunity(opportunityId);
     const existing = await this.requirements.count({ where: { opportunityId: opp.publicId } });
 
     if (existing === 0) {
-      const fromRfp = await this.rfp.getConfirmedRequirements(opp.publicId);
-      if (!fromRfp.length) {
-        throw new BadRequestException(
-          `No confirmed RFP requirements found for ${opp.publicId}; send them with POST /assignments/opportunity/${opp.publicId}/requirements`,
-        );
-      }
-      return this.saveRequirementsAndPropose(opp.publicId, fromRfp, 'RFP', actorUserId);
+      return this.syncFromRfp(opportunityId, actorUserId);
     }
+
+    await this.syncFromRfp(opportunityId, actorUserId);
 
     const toRecheck = await this.requirements.find({
       where: { opportunityId: opp.publicId, status: REQUIREMENT_STATUS.NEEDS_REVIEW },
@@ -357,22 +370,69 @@ export class AssignmentsService {
     actorUserId?: number,
   ) {
     const problems = await this.leadProblems(inputs.flatMap((i) => productsOf(i)));
-    const known = await this.requirements.find({ where: { opportunityId }, select: { requirementRef: true } });
-    const knownRefs = new Set(known.map((r) => r.requirementRef).filter(Boolean));
+    const existingRows = await this.requirements.find({ where: { opportunityId } });
+    const byUuid = new Map<string, RfpRequirement>();
+    const byRef = new Map<string, RfpRequirement>();
+    const byId = new Map<string, RfpRequirement>();
+    for (const row of existingRows) {
+      byId.set(row.id, row);
+      if (row.rfpRequirementId) byUuid.set(row.rfpRequirementId, row);
+      if (row.requirementRef) byRef.set(row.requirementRef, row);
+    }
 
     let added = 0;
+    let updated = 0;
+    let unchanged = 0;
     await this.dataSource.transaction(async (manager) => {
       for (const input of inputs) {
-        const ref = input.requirementRef?.trim() || null;
-        if (ref && knownRefs.has(ref)) continue; // already received
-        if (ref) knownRefs.add(ref);
-        const result = classifyRequirement(productsOf(input), (p) => problems.get(p) ?? null);
-        await manager.save(
+        const trace = traceabilityFromInput(input);
+        const existingKey = findExistingIntakeRow(input, byUuid, byRef);
+        const leadProblem = (p: string) => problems.get(p) ?? null;
+        if (existingKey) {
+          const existing = byId.get(existingKey.id) ?? existingRows.find((r) => r.id === existingKey.id);
+          if (!existing) continue;
+          const plan = planIntakeUpdate(existing, input, source, leadProblem);
+          if (!plan.hasChanges) {
+            unchanged += 1;
+            continue;
+          }
+          await manager.update(RfpRequirement, existing.id, plan.patch);
+          if (source === 'RFP' && plan.metadataChanges) {
+            await this.history.record(manager, {
+              subjectType: SUBJECT.REQUIREMENT,
+              subjectId: existing.id,
+              opportunityId,
+              action: 'RFP_SOURCE_SYNC',
+              actorUserId,
+              comment: 'RFP pull updated source metadata',
+              snapshot: { source: 'RFP', kind: 'metadata', changes: plan.metadataChanges },
+            });
+          }
+          if (source === 'RFP' && plan.classificationChanges) {
+            await this.history.record(manager, {
+              subjectType: SUBJECT.REQUIREMENT,
+              subjectId: existing.id,
+              opportunityId,
+              action: 'RFP_INTAKE_CLASSIFICATION',
+              fromStatus: plan.fromStatus,
+              toStatus: plan.toStatus,
+              actorUserId,
+              comment: 'RFP pull updated product mapping (not a Solution Manager assignment decision)',
+              snapshot: { source: 'RFP', kind: 'classification', changes: plan.classificationChanges },
+            });
+          }
+          const refreshed = { ...existing, ...plan.patch } as RfpRequirement;
+          byId.set(existing.id, refreshed);
+          if (refreshed.rfpRequirementId) byUuid.set(refreshed.rfpRequirementId, refreshed);
+          if (refreshed.requirementRef) byRef.set(refreshed.requirementRef, refreshed);
+          updated += 1;
+          continue;
+        }
+        const result = classifyRequirement(productsOf(input), leadProblem);
+        const saved = await manager.save(
           manager.create(RfpRequirement, {
             opportunityId,
-            requirementRef: ref,
-            title: input.title.trim(),
-            details: input.details ?? null,
+            ...trace,
             productTsp: result.productTsp,
             status: result.status,
             reviewReason: result.reviewReason,
@@ -380,6 +440,9 @@ export class AssignmentsService {
             createdByUserId: actorUserId != null ? String(actorUserId) : null,
           }),
         );
+        byId.set(saved.id, saved);
+        if (saved.rfpRequirementId) byUuid.set(saved.rfpRequirementId, saved);
+        if (saved.requirementRef) byRef.set(saved.requirementRef, saved);
         added += 1;
       }
       if (added) {
@@ -392,7 +455,13 @@ export class AssignmentsService {
       await this.proposeForMappedRequirements(manager, opportunityId, actorUserId);
     });
 
-    return { added, skippedAsDuplicate: inputs.length - added, ...(await this.forOpportunity(opportunityId)) };
+    return {
+      added,
+      updated,
+      unchanged,
+      skippedAsDuplicate: inputs.length - added - updated - unchanged,
+      ...(await this.forOpportunity(opportunityId)),
+    };
   }
 
   /** Groups MAPPED requirements that have no assignment yet by product, and proposes the default Tech Lead. */

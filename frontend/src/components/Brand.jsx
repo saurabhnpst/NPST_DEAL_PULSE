@@ -1,5 +1,5 @@
 /**
- * DealPulse brand lock-up: the NPST arrow mark (turquoise) + "DealPulse" wordmark.
+ * Deal Pulse brand lock-up: the NPST arrow mark (turquoise) + "Deal Pulse" wordmark.
  * The arrow follows the NPST Brand Book "Brand Element · NPST Mark": used once, as an accent, never rotated or distorted.
  */
 export function ArrowMark({ size = 30, color = 'var(--idb-turquoise)', title }) {

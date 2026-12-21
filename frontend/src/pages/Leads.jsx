@@ -11,6 +11,24 @@ import { Badge, Drawer, Pills, ReadOnlyNote, Toast } from '../components/ui.jsx'
 import LeadFields from '../components/LeadFields.jsx';
 import { validateLead, errorCount } from '../data/validators.js';
 import RfpExtract from '../components/RfpExtract.jsx';
+import RequirementReview from '../components/RequirementReview.jsx';
+import { attachDocument } from '../services/documentService.js';
+import { rfpService } from '../services/rfpService.js';
+import { pendingAiFields } from '../mappers/rfpExtractionMapper.js';
+import { keepTyped } from '../lib/leadFromRfp.ts';
+import { fillMappedProducts, NO_SLOTS, waitingProducts } from '../lib/mappedProducts.ts';
+
+/** Link the extracted RFP (and its document) to a newly created lead. Returns an error message, or '' on success. */
+async function linkRfpSessionToLead(session, leadId) {
+  if (!session?.rfpId) return '';
+  try {
+    await rfpService.linkToLead(session.rfpId, leadId);
+    if (session.documentId) await attachDocument(session.documentId, 'LEAD', leadId, 'RFP');
+    return '';
+  } catch (e) {
+    return e?.message || 'RFP link failed';
+  }
+}
 
 const APPROVAL = {
   none: <span className="muted s13">—</span>,
@@ -35,18 +53,57 @@ export default function Leads() {
   const [form, setForm] = useState(null);
   const [ai, setAi] = useState(null); // fields auto-filled from an RFP
   const [rfpRes, setRfpRes] = useState(null);
+  const [rfpSession, setRfpSession] = useState(null);
+  const [products, setProducts] = useState([]); // products the RFP's requirements point to
+  const [mapped, setMapped] = useState(NO_SLOTS); // product fields filled from them
   const [picked, setPicked] = useState(''); // name of the phone contact used to fill the form
   const [err, setErr] = useState('');
   const [showErrors, setShowErrors] = useState(false);
   const [toast, setToast] = useState('');
   const errors = useMemo(() => (form ? validateLead(form) : {}), [form]);
 
-  useEffect(() => { if (params.get('new') && can.createLead) { openForm(); setParams({}); } }, []); // eslint-disable-line
+  useEffect(() => {
+    if (!can.createLead) return;
+    const rfpId = params.get('rfpId');
+    if (rfpId) {
+      setErr('');
+      setShowErrors(false);
+      setAi(null);
+      setRfpRes(null);
+      setPicked('');
+      setForm((f) => f ?? defaultLead(user));
+      setRfpSession({ rfpId, versionId: params.get('versionId') || undefined });
+      setParams({});
+      return;
+    }
+    if (params.get('new')) {
+      openForm();
+      setParams({});
+    }
+  }, []); // eslint-disable-line
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3000); return () => clearTimeout(t); }, [toast]);
 
   // hide the 'not in RFP' warning once the salesperson has filled the field
   const aiView = ai && form ? Object.fromEntries(Object.entries(ai).filter(([k, t]) => t !== 'missing' || !form[k])) : null;
-  const openForm = () => { setErr(''); setShowErrors(false); setAi(null); setRfpRes(null); setPicked(''); setForm(defaultLead(user)); };
+  const openForm = () => {
+    setErr('');
+    setShowErrors(false);
+    setAi(null);
+    setRfpRes(null);
+    setRfpSession(null);
+    setProducts([]);
+    setMapped(NO_SLOTS);
+    setPicked('');
+    setForm(defaultLead(user));
+  };
+  // keep the product fields in step with the requirement-to-product mapping
+  useEffect(() => {
+    if (!form || products.length === 0) return;
+    const next = fillMappedProducts(form, mapped, products);
+    setForm(next.form);
+    setMapped(next.mapped);
+  }, [products]); // eslint-disable-line
+
   const save = async (andNew) => {
     const n = errorCount(errors);
     if (n) {
@@ -55,13 +112,37 @@ export default function Leads() {
       setToast(`Please fix ${n} field${n > 1 ? 's' : ''} before saving`);
       return;
     }
+    const waiting = pendingAiFields(rfpSession?.fields, 'lead');
+    if (waiting.length) {
+      setErr(`Accept or clear the AI-filled fields before saving: ${waiting.map((x) => x.displayName).join(', ')}.`);
+      setToast('Review the AI-filled fields before saving');
+      return;
+    }
+    const unconfirmed = waitingProducts(form, mapped, products);
+    if (unconfirmed.length) {
+      setErr(`Accept or reject the products found in the RFP before saving: ${unconfirmed.join(', ')}.`);
+      setToast('Review the products found in the RFP before saving');
+      return;
+    }
     setSaving(true);
     setErr('');
     try {
-      await leadService.create(uiLeadToApi(form, profile?.id));
+      const created = await leadService.create(uiLeadToApi(form, profile?.id));
+      // The lead now exists: a linking problem must not read as "Save failed",
+      // or a retry would create a duplicate lead.
+      const linkError = await linkRfpSessionToLead(rfpSession, created.id);
       await reloadLeads();
-      setToast(`Lead saved: ${form.firstName} ${form.lastName} · ${form.company}`);
-      setAi(null); setRfpRes(null); setPicked(''); setShowErrors(false);
+      const name = [form.firstName, form.lastName].filter(Boolean).join(' ');
+      setToast(linkError
+        ? `Lead saved: ${name} · ${form.company} — but linking the RFP failed (${linkError}). Open the lead to retry.`
+        : `Lead saved: ${name} · ${form.company}`);
+      setAi(null);
+      setRfpRes(null);
+      setRfpSession(null);
+      setProducts([]);
+      setMapped(NO_SLOTS);
+      setPicked('');
+      setShowErrors(false);
       if (andNew) setForm(defaultLead(user));
       else setForm(null);
     } catch (e) {
@@ -153,7 +234,41 @@ export default function Leads() {
         </>}>
           <p className="defaults s13 muted">New leads start with system defaults (record type TSP, source Sales Outbound, rating Warm, status New, country India). Owner is {user.name}.</p>
           {err && <p className="err" role="alert">{err}</p>}
-          <RfpExtract part="lead" done={aiView} fileName={rfpRes?.fileName} onApply={(values, tags, res) => { setForm({ ...form, ...values, rfp: true }); setAi(tags); setRfpRes(res); setErr(''); }} />
+          <RfpExtract
+            part="lead"
+            done={aiView}
+            fileName={rfpRes?.fileName}
+            session={rfpSession}
+            onSessionUpdate={setRfpSession}
+            onClearFields={(values) => setForm((f) => ({ ...f, ...values }))}
+            formValues={form}
+            ownerId={profile?.id}
+            issuerName={form?.company}
+            onApply={(values, tags, res) => {
+              const defaults = defaultLead(user);
+              setForm((f) => ({ ...f, ...keepTyped(values, f, defaults, ai), rfp: true }));
+              setAi(keepTyped(tags, form, defaults, ai));
+              setRfpRes(res);
+              setRfpSession({
+                rfpId: res.rfpId,
+                documentId: res.documentId,
+                versionId: res.versionId,
+                fileName: res.fileName,
+                fields: res.fields,
+              });
+              setErr('');
+            }}
+          />
+          {rfpSession?.rfpId && (
+            <RequirementReview
+              rfpId={rfpSession.rfpId}
+              versionId={rfpSession.versionId}
+              autoRun={Boolean(rfpSession.fields)}
+              onProducts={setProducts}
+              form={form}
+              onApplyToLead={(values) => setForm((f) => ({ ...f, ...values }))}
+            />
+          )}
           {picked && <p className="ok s13" role="status">Contact details filled for <b>{picked}</b> — name, designation, company, phone, mobile, email, website and state.</p>}
           <LeadFields v={form} set={setForm} ai={aiView || {}} errors={errors} showErrors={showErrors} onPickContact={(c) => {
             setForm({ ...form, ...c });

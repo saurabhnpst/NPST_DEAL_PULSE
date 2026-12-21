@@ -9,6 +9,8 @@ import { HistoryService } from './history/history.service';
 import { LookupService } from './common/lookup.service';
 import { ProductVerticalsController } from './product-verticals/product-verticals.controller';
 import { ProductVerticalsService } from './product-verticals/product-verticals.service';
+import { ProductCatalogueService } from './product-verticals/product-catalogue.service';
+import { CatalogueAccessService } from './product-verticals/catalogue-access.service';
 import { AssignmentsController } from './assignments/assignments.controller';
 import { RequirementsController } from './assignments/requirements.controller';
 import { AssignmentsService } from './assignments/assignments.service';
@@ -34,6 +36,8 @@ import { HandoffsService } from './handoffs/handoffs.service';
     HistoryService,
     LookupService,
     ProductVerticalsService,
+    ProductCatalogueService,
+    CatalogueAccessService,
     AssignmentsService,
     HandoffsService,
   ],

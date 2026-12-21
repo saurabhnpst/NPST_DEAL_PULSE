@@ -1,19 +1,22 @@
 import { config as loadEnv } from 'dotenv';
 import { createConnection } from 'mysql2/promise';
 import { resolve } from 'path';
+import { findBackendRoot, buildMysqlSslFromEnv } from '../../../../libs/service-config/src';
 import { loadDatabaseConfig } from './database-config';
 
-loadEnv({ path: resolve(__dirname, '../../.env') });
+const backendRoot = findBackendRoot(__dirname);
+loadEnv({ path: resolve(backendRoot, 'apps', 'approval-service', '.env') });
 
 async function ensureTypeormMetadata(): Promise<void> {
   const config = loadDatabaseConfig();
+  const ssl = buildMysqlSslFromEnv(backendRoot, process.env);
   const connection = await createConnection({
     host: config.host,
     port: config.port,
     user: config.username,
     password: config.password,
     database: config.database,
-    ssl: config.ssl,
+    ...(ssl ? { ssl } : {}),
   });
   try {
     await connection.query(

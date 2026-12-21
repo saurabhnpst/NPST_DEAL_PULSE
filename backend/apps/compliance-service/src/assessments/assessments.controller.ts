@@ -1,3 +1,4 @@
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import {
   Body,
   Controller,
@@ -32,6 +33,7 @@ export class AssessmentsController {
   constructor(private readonly assessmentsService: AssessmentsService) {}
 
   @Post()
+  @AllowRoles('presales')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create a compliance assessment',
@@ -66,6 +68,7 @@ export class AssessmentsController {
   }
 
   @Patch(':id')
+  @AllowRoles('presales')
   @ApiOperation({
     summary: 'Update assessment metadata',
     description: 'Does not change status or configuration. Not allowed when Completed.',
@@ -81,6 +84,7 @@ export class AssessmentsController {
   }
 
   @Post(':id/start')
+  @AllowRoles('presales')
   @ApiOperation({
     summary: 'Start assessment',
     description: 'Draft → InProgress. Requires an active configuration with frameworks and requirements.',
@@ -93,6 +97,7 @@ export class AssessmentsController {
   }
 
   @Patch(':id/status')
+  @AllowRoles('presales')
   @ApiOperation({
     summary: 'Change assessment status',
     description:
@@ -109,6 +114,7 @@ export class AssessmentsController {
   }
 
   @Post(':id/complete')
+  @AllowRoles('presales')
   @ApiOperation({
     summary: 'Complete assessment',
     description:

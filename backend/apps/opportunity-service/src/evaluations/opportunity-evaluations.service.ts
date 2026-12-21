@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { isRfpDeal } from '../common/opportunity-roles';
 import { OpportunityEvaluation } from '../entities/opportunity-evaluation.entity';
 import { Opportunity } from '../entities/opportunity.entity';
 import { OpportunityActivity } from '../entities/opportunity-activity.entity';
@@ -32,6 +33,9 @@ export class OpportunityEvaluationsService {
 
   async create(body: EvalBody, actorId?: number) {
     const opp = await this.opportunities.findEntity(String(body.oppId ?? ''));
+    if (!isRfpDeal(opp)) {
+      throw new BadRequestException('Non-RFP deals are direct negotiation and have no pre-PO evaluation');
+    }
     const saved = await this.repo.save(this.repo.create({
       opportunityId: opp.id,
       name: String(body.name || 'Evaluation').slice(0, 255),

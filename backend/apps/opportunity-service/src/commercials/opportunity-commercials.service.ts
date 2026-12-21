@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { CommercialLineJson, Opportunity } from '../entities/opportunity.entity';
@@ -8,6 +8,7 @@ import { OpportunitiesService } from '../opportunities/opportunities.service';
 import { OpportunityEventPublisher } from '../events/opportunity-event.publisher';
 import { OPPORTUNITY_EVENT_TYPES } from '../events/domain-event';
 import { SaveCommercialVersionDto, UpdateCommercialsDto } from './dto/update-commercials.dto';
+import { istDay } from '../../../../libs/common/src/ist-date';
 
 /**
  * Commercials tab.
@@ -49,8 +50,11 @@ export class OpportunityCommercialsService {
 
     await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(Opportunity);
-      const o = await repo.findOneByOrFail({ id: opp.id });
-      if (dto.lines !== undefined) o.currentCommercialLines = dto.lines ?? [];
+      const o = await repo.findOneOrFail({ where: { id: opp.id }, lock: { mode: 'pessimistic_write' } });
+      if (dto.lines !== undefined) {
+        this.assertKeepsHistory(o.currentCommercialLines ?? [], dto.lines ?? []);
+        o.currentCommercialLines = dto.lines ?? [];
+      }
       if (dto.licence !== undefined) o.licence = dto.licence;
       if (dto.milestones !== undefined) o.milestones = dto.milestones;
       if (dto.amcTerm !== undefined) o.amcTerm = dto.amcTerm;
@@ -66,7 +70,7 @@ export class OpportunityCommercialsService {
    */
   async saveVersion(id: string, dto: SaveCommercialVersionDto, actorId?: number) {
     const opp = await this.opportunities.findEntity(id);
-    const label = dto.versionLabel?.trim() || `Revised (${new Date().toISOString().slice(0, 10)})`;
+    const label = dto.versionLabel?.trim() || `Revised (${istDay(new Date())})`;
 
     await this.dataSource.transaction(async (manager) => {
       const o = await manager.getRepository(Opportunity).findOne({
@@ -127,6 +131,22 @@ export class OpportunityCommercialsService {
     const columns = lines[0].p?.length ?? 1;
     while (labels.length < columns) labels.push(`Version ${labels.length + 1}`);
     return labels.slice(0, columns);
+  }
+
+  /**
+   * Only the last price column is editable. A save that drops a stored line or changes an earlier
+   * column comes from an out-of-date page, so it is refused instead of overwriting the stored values.
+   */
+  private assertKeepsHistory(stored: CommercialLineJson[], next: CommercialLineJson[]): void {
+    const kept = stored.every((line) => {
+      const match = next.find((l) => l.id === line.id);
+      return !!match
+        && match.p.length >= line.p.length
+        && line.p.slice(0, -1).every((price, i) => Number(match.p[i]) === Number(price));
+    });
+    if (!kept) {
+      throw new ConflictException('Commercials have changed since this page was loaded. Reload the opportunity and try again.');
+    }
   }
 
   private assertLines(lines: CommercialLineJson[]): void {

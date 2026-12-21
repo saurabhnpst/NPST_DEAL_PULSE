@@ -1,6 +1,6 @@
 # notification-service
 
-NestJS application scaffold for the DealPlus Notifications capability.
+NestJS application scaffold for the DealPulse Notifications capability.
 
 - Entry point: `src/main.ts`
 - Module: `src/app.module.ts`

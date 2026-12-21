@@ -52,8 +52,14 @@ export class OpportunityDecisionsService {
     const row = await this.repo.findOne({ where: { id } });
     if (!row) throw new NotFoundException('Decision not found');
     if (row.decision) throw new ConflictException(`Already decided: ${row.decision}`);
-    Object.assign(row, { decision: dto.v, decisionNote: dto.note?.trim() || null, decidedByUserId: actorId != null ? String(actorId) : null, decidedAt: new Date() });
-    const saved = await this.repo.save(row);
+    const changes = { decision: dto.v, decisionNote: dto.note?.trim() || null, decidedByUserId: actorId != null ? String(actorId) : null, decidedAt: new Date() };
+    // Conditional update: only one of two simultaneous decisions can win.
+    const res = await this.repo.update({ id, decision: IsNull() }, changes);
+    if (!res.affected) {
+      const current = await this.repo.findOne({ where: { id } });
+      throw new ConflictException(`Already decided: ${current?.decision ?? 'unknown'}`);
+    }
+    const saved = Object.assign(row, changes);
     await this.log(row.opportunityId, `P&L Head: ${dto.v}${dto.note?.trim() ? ' — ' + dto.note.trim() : ''}`, actorId);
     const opp = await this.opps.findOne({ where: { id: row.opportunityId } });
     return this.toView(saved, opp?.publicId ?? String(row.opportunityId));

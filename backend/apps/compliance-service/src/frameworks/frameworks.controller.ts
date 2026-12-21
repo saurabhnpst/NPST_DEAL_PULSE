@@ -19,6 +19,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import { FrameworkStatus } from '../common/enums/framework-status.enum';
 import { ComplianceFramework } from '../entities/compliance-framework.entity';
 import { CreateFrameworkDto } from './dto/create-framework.dto';
@@ -32,6 +33,7 @@ export class FrameworksController {
   constructor(private readonly frameworksService: FrameworksService) {}
 
   @Post()
+  @AllowRoles('admin')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a compliance framework' })
   @ApiResponse({ status: 201, type: ComplianceFramework })
@@ -61,6 +63,7 @@ export class FrameworksController {
   }
 
   @Patch(':id')
+  @AllowRoles('admin')
   @ApiOperation({ summary: 'Update framework fields' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: ComplianceFramework })
@@ -73,6 +76,7 @@ export class FrameworksController {
   }
 
   @Patch(':id/activate')
+  @AllowRoles('admin')
   @ApiOperation({ summary: 'Activate framework' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: ComplianceFramework })
@@ -81,6 +85,7 @@ export class FrameworksController {
   }
 
   @Patch(':id/deactivate')
+  @AllowRoles('admin')
   @ApiOperation({ summary: 'Deactivate framework' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: ComplianceFramework })

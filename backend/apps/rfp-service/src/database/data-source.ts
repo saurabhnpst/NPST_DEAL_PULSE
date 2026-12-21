@@ -16,6 +16,10 @@ import { RfpInformationExtractionJob } from '../entities/rfp-information-extract
 import { RfpPdfPageText } from '../entities/rfp-pdf-page-text.entity';
 import { RfpPdfProcessingJob } from '../entities/rfp-pdf-processing-job.entity';
 import { Rfp } from '../entities/rfp.entity';
+import { RfpRequirementDecision } from '../entities/rfp-requirement-decision.entity';
+import { RfpRequirementMappingJob } from '../entities/rfp-requirement-mapping-job.entity';
+import { RfpRequirementRecord } from '../entities/rfp-requirement.entity';
+import { RfpRequirementSuggestion } from '../entities/rfp-requirement-suggestion.entity';
 
 const backendRoot = findBackendRoot(__dirname);
 config({ path: resolve(backendRoot, 'apps', 'rfp-service', '.env') });
@@ -41,6 +45,10 @@ export default new DataSource({
     RfpFieldReviewAudit,
     RfpAmendmentComparison,
     RfpAmendmentDiff,
+    RfpRequirementMappingJob,
+    RfpRequirementRecord,
+    RfpRequirementSuggestion,
+    RfpRequirementDecision,
   ],
   migrations: [
     resolve(

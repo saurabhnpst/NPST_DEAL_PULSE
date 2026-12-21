@@ -14,6 +14,7 @@ import { OpportunityProductDto } from './dto/opportunity-product.dto';
 import { OpportunityPublicIdService } from './opportunity-public-id.service';
 import { OpportunityResponse, toOpportunityResponse } from './opportunity.mapper';
 import { applyFields } from './opportunity-fields';
+import { assertListsUnchanged } from './list-concurrency';
 import { assertValidProducts } from '../products/product-catalog';
 import { OpportunityEventPublisher } from '../events/opportunity-event.publisher';
 import { OPPORTUNITY_EVENT_TYPES } from '../events/domain-event';
@@ -154,7 +155,9 @@ export class OpportunitiesService {
     if (dto.products) assertValidProducts(dto.products);
 
     const pk = await this.dataSource.transaction(async (manager) => {
-      const entity = await this.loadByIdentifier(id, { withDeleted: false, manager });
+      // row lock: the list check below and the save see the same stored values
+      const entity = await this.loadByIdentifier(id, { withDeleted: false, manager, lock: true });
+      assertListsUnchanged(entity, dto.expected);
       applyFields(entity, dto);
       if (actorId != null) entity.lastModifiedByUserId = String(actorId);
       await manager.save(entity);
@@ -167,7 +170,7 @@ export class OpportunitiesService {
         manager,
         OPPORTUNITY_EVENT_TYPES.UPDATED,
         entity.id,
-        { publicId: entity.publicId, fields: Object.keys(dto) },
+        { publicId: entity.publicId, fields: Object.keys(dto).filter((k) => k !== 'expected') },
       );
       return entity.id;
     });
@@ -217,6 +220,8 @@ export class OpportunitiesService {
     opts: {
       withDeleted: boolean;
       manager?: EntityManager;
+      /** Lock the row for the rest of the transaction (needs `manager`). */
+      lock?: boolean;
     },
   ): Promise<Opportunity> {
     const { publicId, pk } = this.parseIdentifier(id);
@@ -225,6 +230,9 @@ export class OpportunitiesService {
       : this.opportunityRepo;
 
     const where = publicId ? { publicId } : { id: pk! };
+    if (opts.lock && opts.manager) {
+      await repo.findOne({ where, lock: { mode: 'pessimistic_write' }, withDeleted: opts.withDeleted });
+    }
 
     const entity = await repo.findOne({
       where,

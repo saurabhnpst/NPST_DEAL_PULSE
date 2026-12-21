@@ -20,6 +20,8 @@ export type OpportunitySummary = {
   products: { productSlot: number; productTsp: string; modules: string[] }[];
   presalesUserId: string | null;
   presalesName: string | null;
+  /** "Non RFP" or empty = direct negotiation, which Sales handles at every stage. */
+  tender?: string | null;
   dealTeam: DealTeamMember[];
 };
 

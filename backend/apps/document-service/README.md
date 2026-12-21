@@ -1,6 +1,6 @@
 # Document Service
 
-Shared document capability for DealPlus CRM: upload validation, ClamAV scanning, MinIO storage, MySQL metadata, generic entity attachments, and versioning.
+Shared document capability for DealPulse CRM: upload validation, ClamAV scanning, MinIO storage, MySQL metadata, generic entity attachments, and versioning.
 
 - **Port:** `3005`
 - **API prefix:** `/api/v1`

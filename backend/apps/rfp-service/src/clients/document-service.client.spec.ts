@@ -36,7 +36,7 @@ describe('DocumentServiceClient', () => {
 
   it('downloads a PDF with binary body intact', async () => {
     fetchMock.mockResolvedValue(
-      new Response(PDF_BYTES, {
+      new Response(new Uint8Array(PDF_BYTES), {
         status: 200,
         headers: {
           'content-type': 'application/pdf',
@@ -100,7 +100,7 @@ describe('DocumentServiceClient', () => {
 
   it('rejects empty downloads', async () => {
     fetchMock.mockResolvedValue(
-      new Response(Buffer.alloc(0), { status: 200 }),
+      new Response(new Uint8Array(0), { status: 200 }),
     );
     await expect(
       client.downloadDocument('66666666-6666-4666-8666-666666666666'),
@@ -183,7 +183,7 @@ describe('DocumentServiceClient', () => {
 
   it('forwards user authorization when provided', async () => {
     fetchMock.mockResolvedValue(
-      new Response(PDF_BYTES, {
+      new Response(new Uint8Array(PDF_BYTES), {
         status: 200,
         headers: { 'content-type': 'application/pdf' },
       }),

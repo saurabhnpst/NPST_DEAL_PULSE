@@ -64,9 +64,9 @@ export default function LeadFields({ v, set, readOnly, existing, ai = {}, onPick
         ) : null}>
         <div className="grid3">
           <Select label="Salutation" none value={v.salutation} ai={ai.salutation} onChange={f('salutation')} options={SALUTATIONS} disabled={dis} />
-          <Input label="First Name" value={v.firstName} ai={ai.firstName} onChange={f('firstName')} readOnly={dis} />
+          <Input label="First Name" required value={v.firstName} error={err('firstName')} ai={ai.firstName} onChange={f('firstName')} readOnly={dis} />
           <Input label="Middle Name" value={v.middleName} ai={ai.middleName} onChange={f('middleName')} readOnly={dis} />
-          <Input label="Last Name" required value={v.lastName} error={err('lastName')} ai={ai.lastName} onChange={f('lastName')} readOnly={dis} />
+          <Input label="Last Name" value={v.lastName} ai={ai.lastName} onChange={f('lastName')} readOnly={dis} />
           <Input label="Suffix" value={v.suffix} ai={ai.suffix} onChange={f('suffix')} readOnly={dis} />
           <Input label="Company" required value={v.company} error={err('company')} ai={ai.company} onChange={f('company')} readOnly={dis} note={note('Becomes the Account and Opportunity name')} />
           <Input label="Designation" value={v.designation} ai={ai.designation} onChange={f('designation')} readOnly={dis} />
@@ -121,36 +121,36 @@ export default function LeadFields({ v, set, readOnly, existing, ai = {}, onPick
             note={v.need === 'No' ? 'No → mark Unqualified, or Nurturing to reconnect in 3–6 months.' : note('Yes is needed to submit for approval.')} />
           <Input label="Who is the authority?" value={v.authority} onChange={f('authority')} readOnly={dis} placeholder="e.g. CIO, IT Committee" />
           <Select label="Do we know the timeline?" none value={v.timelineKnown} onChange={f('timelineKnown')} options={YES_NO} disabled={dis} />
-          {v.timelineKnown === 'Yes' && <Input label="Timeline" value={v.timeline} onChange={f('timeline')} readOnly={dis} placeholder="e.g. Go-live by Mar 2027" />}
+          {v.timelineKnown === 'Yes' && <Input label="Timeline" value={v.timeline} ai={ai.timeline} onChange={f('timeline')} readOnly={dis} placeholder="e.g. Go-live by Mar 2027" />}
           <label className="fl chk lf-chk"><input type="checkbox" checked={!!v.budgetApproved} disabled={dis} onChange={(e) => set({ ...v, budgetApproved: e.target.checked })} /> Do they have an approved budget?</label>
         </div>
       </Section>
 
-      <Section title="SPOC 2 details" hint={spocName ? `${spocName}${has(v.spocDesignation) ? ' · ' + v.spocDesignation : ''}` : 'Not added'} open={anyErr(['spocEmail', 'spocPhone'])}>
+      <Section title="SPOC 2 details" hint={spocName ? `${spocName}${has(v.spocDesignation) ? ' · ' + v.spocDesignation : ''}` : 'Not added'} open={anyErr(['spocEmail', 'spocPhone']) || Boolean(ai.spocFirstName || ai.spocEmail || ai.spocPhone)}>
         <div className="grid3">
-          <Input label="SPOC First Name" value={v.spocFirstName} onChange={f('spocFirstName')} readOnly={dis} />
-          <Input label="SPOC Last Name" value={v.spocLastName} onChange={f('spocLastName')} readOnly={dis} />
-          <Input label="SPOC Designation" value={v.spocDesignation} onChange={f('spocDesignation')} readOnly={dis} />
-          <Input label="SPOC Email Id" type="email" value={v.spocEmail} error={err('spocEmail')} onChange={f('spocEmail')} readOnly={dis} placeholder="name@example.com" />
-          <Input label="SPOC Contact Number" value={v.spocPhone} error={err('spocPhone')} onChange={f('spocPhone')} readOnly={dis} />
+          <Input label="SPOC First Name" value={v.spocFirstName} ai={ai.spocFirstName} onChange={f('spocFirstName')} readOnly={dis} />
+          <Input label="SPOC Last Name" value={v.spocLastName} ai={ai.spocLastName} onChange={f('spocLastName')} readOnly={dis} />
+          <Input label="SPOC Designation" value={v.spocDesignation} ai={ai.spocDesignation} onChange={f('spocDesignation')} readOnly={dis} />
+          <Input label="SPOC Email Id" type="email" value={v.spocEmail} error={err('spocEmail')} ai={ai.spocEmail} onChange={f('spocEmail')} readOnly={dis} placeholder="name@example.com" />
+          <Input label="SPOC Contact Number" value={v.spocPhone} error={err('spocPhone')} ai={ai.spocPhone} onChange={f('spocPhone')} readOnly={dis} />
         </div>
       </Section>
 
-      <Section title="Industry information" hint={[v.industry, v.subIndustry, v.currentVolume].filter(has).join(' · ') || '—'}>
+      <Section title="Industry information" open={Boolean(ai.currentVolume)} hint={[v.industry, v.subIndustry, v.currentVolume].filter(has).join(' · ') || '—'}>
         <div className="grid3">
           <Select label="Industry" none value={v.industry} onChange={(x) => set({ ...v, industry: x, subIndustry: '' })} options={INDUSTRIES} disabled={dis} />
           {subs.length > 0 && <Select label="Sub Industry" none value={v.subIndustry} onChange={f('subIndustry')} options={subs} disabled={dis} />}
           {v.industry === 'Other' && <Input label="Industry Remark" value={v.industryRemark} onChange={f('industryRemark')} readOnly={dis} />}
-          <Input label="Current Yearly Volume/Transactions" value={v.currentVolume} onChange={f('currentVolume')} readOnly={dis} placeholder="e.g. 12 Cr / year" />
+          <Input label="Current Yearly Volume/Transactions" value={v.currentVolume} ai={ai.currentVolume} onChange={f('currentVolume')} readOnly={dis} placeholder="e.g. 12 Cr / year" />
         </div>
       </Section>
 
-      <Section title="Address information" hint={[v.city, v.state, v.country].filter(has).join(', ') || '—'}>
+      <Section title="Address information" open={Boolean(ai.street || ai.city || ai.state || ai.zip)} hint={[v.city, v.state, v.country].filter(has).join(', ') || '—'}>
         <div className="grid3">
-          <Input label="Street" value={v.street} onChange={f('street')} readOnly={dis} />
-          <Input label="City" value={v.city} onChange={f('city')} readOnly={dis} />
+          <Input label="Street" value={v.street} ai={ai.street} onChange={f('street')} readOnly={dis} />
+          <Input label="City" value={v.city} ai={ai.city} onChange={f('city')} readOnly={dis} />
           <Select label="State/Province" none value={v.state} ai={ai.state} onChange={f('state')} options={STATES} disabled={dis} />
-          <Input label="Zip/Postal Code" value={v.zip} onChange={f('zip')} readOnly={dis} />
+          <Input label="Zip/Postal Code" value={v.zip} ai={ai.zip} onChange={f('zip')} readOnly={dis} />
           <Select label="Country" none value={v.country} onChange={f('country')} options={COUNTRIES} disabled={dis} />
         </div>
       </Section>

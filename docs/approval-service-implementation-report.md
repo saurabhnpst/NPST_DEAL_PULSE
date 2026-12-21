@@ -179,7 +179,7 @@ If `nextApproverId` is omitted, legacy mapping selects P&L Head (`PENDING_PNL_HE
 |----------|------|
 | Blocked locally | MySQL not running in dev environment — migration not executed here (`ECONNREFUSED :3306`) |
 | Partial | No automated integration test against `approval_db` in default `npm test` |
-| Partial | `DealplusAuthModule` registered but approval routes use mock actor guard |
+| Partial | `DealPulseAuthModule` registered but approval routes use mock actor guard |
 | Documented | `POST /decisions/:id/recommendation` → `501` (Sales recommendation not in this service) |
 
 ## Definition of done checklist

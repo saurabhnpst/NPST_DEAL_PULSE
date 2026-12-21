@@ -2,9 +2,8 @@ import { loadEnvFiles } from './load-env';
 
 loadEnvFiles();
 
-import { existsSync, readFileSync } from 'fs';
-import { resolve } from 'path';
 import { DataSourceOptions } from 'typeorm';
+import { buildMysqlSslFromEnv, findBackendRoot } from '../../../../libs/service-config/src';
 import { ASSIGNMENT_ENTITIES } from '../entities';
 
 /**
@@ -25,17 +24,8 @@ export function readAssignmentDbEnv() {
   };
 }
 
-/** TLS for Aiven (DB_SSL_MODE=REQUIRED). Uses the CA file when DB_SSL_CA points to one. */
-function readSsl(): { ca?: string; rejectUnauthorized: boolean } | undefined {
-  const mode = (process.env.DB_SSL_MODE || '').toUpperCase();
-  if (!mode || mode === 'DISABLED') return undefined;
-
-  const caFile = process.env.DB_SSL_CA;
-  const caPath = caFile
-    ? [resolve(process.cwd(), caFile), resolve(process.cwd(), '..', caFile)].find(existsSync)
-    : undefined;
-  if (caPath) return { ca: readFileSync(caPath, 'utf8'), rejectUnauthorized: true };
-  return { rejectUnauthorized: false }; // encrypted, certificate not verified
+function readSsl(): ReturnType<typeof buildMysqlSslFromEnv> {
+  return buildMysqlSslFromEnv(findBackendRoot(process.cwd()), process.env);
 }
 
 /** Options shared by the running app and the migration CLI. */

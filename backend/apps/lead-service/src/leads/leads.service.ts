@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,8 +14,13 @@ import {
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { AssessNeedDto } from './dto/assess-need.dto';
+import { DocumentIntegration } from '../integrations/document.integration';
+import { RfpIntegration } from '../integrations/rfp.integration';
 import { LeadLifecycleService } from './lead-lifecycle.service';
-import { LeadApprovalStage } from '../common/constants/lead-lifecycle.constants';
+import { LeadApprovalStage, LeadLifecycleStage } from '../common/constants/lead-lifecycle.constants';
+
+/** Set only by the approval workflow (approve / reject / send-back / link-opportunity), never by create or PATCH. */
+const WORKFLOW_FIELDS = ['approvalStage', 'approved', 'converting'] as const;
 
 const LEAD_DATE_FIELDS = [
   'stage1Entered',
@@ -31,10 +37,14 @@ export class LeadsService {
     private readonly leadRepo: Repository<Lead>,
     private readonly historyService: HistoryService,
     private readonly lifecycleService: LeadLifecycleService,
+    private readonly documentIntegration: DocumentIntegration,
+    private readonly rfpIntegration: RfpIntegration,
   ) {}
 
   async create(dto: CreateLeadDto, changedBy?: string): Promise<Lead> {
-    const lead = this.leadRepo.create(this.mapDtoToEntity(dto));
+    this.assertStatusAllowed(dto.status);
+    const lead = this.leadRepo.create(this.mapDtoToEntity(this.withoutWorkflowFields(dto)));
+    if (changedBy) lead.ownerId = changedBy; // whoever creates the lead owns it (decided 2026-12-19)
     this.lifecycleService.ensureDefaultStage(lead);
     const saved = await this.leadRepo.save(lead);
     await this.historyService.record(
@@ -70,8 +80,9 @@ export class LeadsService {
     changedBy?: string,
   ): Promise<Lead> {
     const lead = await this.findOne(id);
+    this.assertStatusChangeAllowed(lead, dto.status);
     const before = pickWritableLeadSnapshot(lead as unknown as Record<string, unknown>);
-    this.applyDto(lead, dto);
+    this.applyDto(lead, this.withoutWorkflowFields(dto));
     const saved = await this.leadRepo.save(lead);
     const after = pickWritableLeadSnapshot(saved as unknown as Record<string, unknown>);
     const { oldValue, newValue } = computeDiff(before, after);
@@ -98,6 +109,7 @@ export class LeadsService {
       null,
       changedBy,
     );
+    await this.documentIntegration.endLeadLinks(id, changedBy);
   }
 
   async assessNeed(
@@ -111,7 +123,6 @@ export class LeadsService {
       lead,
       dto.hasNeed,
       { reconnectInMonths: dto.reconnectInMonths },
-      changedBy,
     );
     const saved = await this.leadRepo.save(lead);
     const after = pickWritableLeadSnapshot(saved as unknown as Record<string, unknown>);
@@ -144,6 +155,9 @@ export class LeadsService {
       newValue,
       changedBy,
     );
+    if (saved.convertedOpportunityId) {
+      await this.rfpIntegration.attachOpportunityToLeadRfps(id, saved.convertedOpportunityId, changedBy);
+    }
     return saved;
   }
 
@@ -162,9 +176,11 @@ export class LeadsService {
     if (lead.convertedOpportunityId) {
       return lead; // first link wins; never silently overwrite
     }
-    return this.applyApprovalOutcome(lead, 'LEAD_CONVERTED', changedBy, () => {
+    const saved = await this.applyApprovalOutcome(lead, 'LEAD_CONVERTED', changedBy, () => {
       lead.convertedOpportunityId = opportunityId;
     });
+    await this.rfpIntegration.attachOpportunityToLeadRfps(id, opportunityId, changedBy);
+    return saved;
   }
 
   async sendBackLead(id: string, changedBy?: string): Promise<Lead> {
@@ -207,6 +223,30 @@ export class LeadsService {
       changedBy,
     );
     return saved;
+  }
+
+  private withoutWorkflowFields<T extends CreateLeadDto | UpdateLeadDto>(dto: T): T {
+    const copy = { ...dto } as Record<string, unknown>;
+    for (const f of WORKFLOW_FIELDS) delete copy[f];
+    return copy as T;
+  }
+
+  /** Qualified is reached only through approval. */
+  private assertStatusAllowed(status?: string): void {
+    if (status === LeadLifecycleStage.QUALIFIED) {
+      throw new BadRequestException('A lead becomes Qualified only through approval');
+    }
+  }
+
+  private assertStatusChangeAllowed(lead: Lead, status?: string): void {
+    if (status === undefined || status === lead.status) return;
+    this.assertStatusAllowed(status);
+    if (lead.approvalStage === LeadApprovalStage.PENDING) {
+      throw new BadRequestException('Lead is pending approval; its status cannot change until the approver decides');
+    }
+    if (lead.convertedOpportunityId || lead.approvalStage === LeadApprovalStage.APPROVED) {
+      throw new BadRequestException('Lead is already approved or converted; its status cannot change');
+    }
   }
 
   private mapDtoToEntity(dto: CreateLeadDto): Partial<Lead> {

@@ -2,6 +2,8 @@
 module.exports = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: '.',
+  modulePathIgnorePatterns: ['<rootDir>/node_modules.linux/'],
+  setupFiles: ['<rootDir>/test/internal-auth-secret.setup.js'],
   testRegex: 'apps/rfp-service/.*\\.spec\\.ts$',
   transform: {
     '^.+\\.(t|j)s$': 'ts-jest',

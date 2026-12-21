@@ -132,14 +132,12 @@ export class OpportunityFieldsDto {
   @YesNoField() documentation?: string | null;
   @YesNoField() bankApproval?: string | null;
   @YesNoField() uatAgreement?: string | null;
-  @YesNoField() poReceived?: string | null;
+  // poReceived / poDate / poValue: set only by POST close-won (Closed Won is coupled with PO receipt).
 
   // ---- Stage 6 · Closed Won ----
   @DateField() projectStartActual?: string | null;
   @DateField() firstBillingDate?: string | null;
-  @DateField() poDate?: string | null;
   @AmountField() firstBillingValue?: number | null;
-  @AmountField() poValue?: number | null;
 
   // ---- Stage 7 · Closed Lost ----
   @ChoiceField(LOST_REASONS) lostReason?: string | null;

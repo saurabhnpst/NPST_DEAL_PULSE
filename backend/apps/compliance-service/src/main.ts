@@ -3,9 +3,12 @@ import { NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { ACTOR_HEADER } from './common/constants/compliance.constants';
+import { bindHost, requireInternalIdentity } from '../../../libs/common/src/auth/require-internal-identity';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  // refuse calls that do not come signed from the API Gateway or another DealPulse service
+  app.use(requireInternalIdentity());
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -22,11 +25,11 @@ async function bootstrap() {
   app.enableCors();
 
   const config = new DocumentBuilder()
-    .setTitle('DealPlus Compliance Service API')
+    .setTitle('DealPulse Compliance Service API')
     .setDescription(
       'Compliance Service MVP: frameworks, requirements, configurations, assessments, matrix, gap analysis, evidence references, reviews, and sign-offs. ' +
-        `Actor identity may be passed via the \`${ACTOR_HEADER}\` header until the shared JWT module (libs/security) is integrated. ` +
-        'No auth guards are enabled in this service.',
+        `The gateway signs who is calling; \`${ACTOR_HEADER}\` is filled from that identity. ` +
+        'Pre-Sales edits, reviews and signs off assessments; only an administrator changes the library (frameworks, requirements, configurations); everyone signed in can read.',
     )
     .setVersion('1.0')
     .addTag('Health', 'Service liveness and readiness probes')
@@ -67,7 +70,7 @@ async function bootstrap() {
   SwaggerModule.setup('api/docs', app, document);
 
   const port = process.env.PORT || 3008;
-  await app.listen(port);
+  await app.listen(port, bindHost());
 }
 
 void bootstrap();

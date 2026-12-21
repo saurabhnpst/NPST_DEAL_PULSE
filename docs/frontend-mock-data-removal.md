@@ -27,7 +27,7 @@ Legitimate configuration kept (not business records):
 
 - Picklists and enums in `src/data/defaults.js`, `merchantCategories.js`, `complianceTemplates.js`
 - Development-only vertical permissions in `src/data/verticals.js` (navigation and `can` flags)
-- `sessionStorage`: CSRF token (`dealplus.csrfToken`), vertical override (`dealpulse-vertical`) for dev UX
+- `sessionStorage`: CSRF token (`dealpulse.csrfToken`), vertical override (`dealpulse-vertical`) for dev UX
 
 ## Mock data removed
 
@@ -116,7 +116,7 @@ Gateway base: `VITE_API_BASE_URL` (default `http://localhost:3000/api/v1`).
 
 | Key | Purpose |
 |-----|---------|
-| `dealplus.csrfToken` | CSRF for mutating API calls (`sessionStorage`) |
+| `dealpulse.csrfToken` | CSRF for mutating API calls (`sessionStorage`) |
 | `dealpulse-vertical` | Development-only vertical switch (`sessionStorage`) |
 
 No business entities are persisted in the browser.

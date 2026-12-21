@@ -7,13 +7,13 @@ All commands run from **`backend/`**.
 cd backend
 npm install
 ```
-`.env` (in `backend/` or the repo root; never commit it) needs the shared MySQL values:
+`apps/assignment-service/.env` (never commit it) needs the local MySQL values:
 ```env
-DB_HOST=<aiven-host>
-DB_PORT=<aiven-port>
-DB_USER=<user>
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=dealpulse
 DB_PASSWORD=<password>
-DB_SSL_MODE=REQUIRED
+DB_SSL_MODE=DISABLED
 # Optional: ASSIGNMENT_DB_NAME=assignment_db (default). The shared DB_NAME is ignored on purpose.
 ```
 
@@ -96,7 +96,7 @@ npx tsc --noEmit -p apps/assignment-service/tsconfig.app.json   # type-check
 | Symptom | Fix |
 |---|---|
 | `Unknown database 'assignment_db'` | Run the `CREATE DATABASE` above, then `npm run asg:migrate` |
-| Health `database: disconnected` | Check `.env`, network, `DB_SSL_MODE=REQUIRED` for Aiven |
+| Health `database: disconnected` | Check that MySQL is running and the `.env` values |
 | 400 "The x-user-id header is required…" | Send `x-user-id` (Swagger: Authorize) |
 | 403 "… needs role SOLUTION_MANAGER" | Use a Solution Manager (mock user 5) |
 | 404 "Opportunity OPP-… not found" | With the real Opportunity Service, use an id that exists there |

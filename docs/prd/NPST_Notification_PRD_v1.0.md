@@ -10,7 +10,7 @@
 
 ## 1. Purpose
 
-Define notification, pending-request, and cross-team communication behavior for the DealPlus workflow. This document expands main PRD Section 9 and operationalizes Q13 (notification channels/recipients/reminder rules).
+Define notification, pending-request, and cross-team communication behavior for the DealPulse workflow. This document expands main PRD Section 9 and operationalizes Q13 (notification channels/recipients/reminder rules).
 
 Cross-team coordination is provided through Microsoft Teams integration (Microsoft 365 identity/authentication). Email is sent in parallel as notification + deep link. Portal pending queues/dashboards/entity status remain the system work state and source of truth; this PRD does not introduce a separate in-app notification feed.
 
@@ -177,7 +177,7 @@ Pending requests represent actionable work state, not a separate inbox.
 
 ---
 
-## 11. Demo Gap List (pushkar / dealplus-demo-v11)
+## 11. Demo Gap List (pushkar / dealpulse-demo-v11)
 
 | Area | Demo behavior | Gap vs this PRD |
 |---|---|---|
@@ -199,6 +199,6 @@ Pending requests represent actionable work state, not a separate inbox.
 | Main PRD Section 9 | Notifications baseline expanded by this companion PRD |
 | Main PRD Section 10 | Audit/data integrity extended to notification events, deliveries, pending requests, and Teams actions |
 | Main PRD Q13 | Channels, recipients, reminder rules — partially defined here; reminder frequency/TAT escalation remain out of Scope 1 |
-| pushkar demo | `dealplus-demo-v11/src/components/Teams.jsx`, `src/store/Store.jsx`, `src/pages/LeadDetail.jsx`, `src/pages/RfpSynopsis.jsx`, `src/pages/Decisions.jsx`, `src/pages/Opportunity.jsx`, `src/pages/Compliance.jsx`, `src/pages/Dashboard.jsx` |
+| pushkar demo | `dealpulse-demo-v11/src/components/Teams.jsx`, `src/store/Store.jsx`, `src/pages/LeadDetail.jsx`, `src/pages/RfpSynopsis.jsx`, `src/pages/Decisions.jsx`, `src/pages/Opportunity.jsx`, `src/pages/Compliance.jsx`, `src/pages/Dashboard.jsx` |
 
 **Pre-final note:** This companion defines Scope 1 notification behavior consistent with current demo flow and main PRD scope boundaries. Open items inherited from main PRD (P&L gate model, state model, conversion trigger, CXO placement, Scope 2 details) remain governed by the main PRD decision register. Notification event IDs and pending rules must be aligned to final gate/state decisions before approval.

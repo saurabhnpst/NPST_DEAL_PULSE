@@ -42,14 +42,17 @@ export function apiOpportunityToUi(api, userName = (id) => id || '—') {
 }
 
 export function normalizeOpportunityList(body, userName) {
-  const rows = Array.isArray(body) ? body : body?.items || [];
-  return rows.map((r) => apiOpportunityToUi(r, userName)).filter(Boolean);
+  const rows = Array.isArray(body)
+    ? body
+  : body?.data ?? body?.items ?? [];
+  const list = Array.isArray(rows) ? rows : [];
+  return list.map((r) => apiOpportunityToUi(r, userName)).filter(Boolean);
 }
 
 // UI-only or workflow-owned keys that never go to PATCH (they have their own endpoints).
 // leadId: opportunity.lead_id is numeric while lead ids are UUIDs — the link is kept on the lead (convertedOpportunityId).
 const NOT_PATCHED = ['id', '_apiId', 'publicId', 'leadId', 'accountId', 'stage', 'products', 'history', 'files', 'versions', 'lines', 'fallbacks', 'holdFallbacks',
-  'licence', 'milestones', 'amcTerm', 'poNumber', 'evaluations', 'deliverables', 'recDraft', 'skipPresales', 'createdAt', 'updatedAt', 'deletedAt',
+  'licence', 'milestones', 'amcTerm', 'poNumber', 'poReceived', 'poDate', 'poValue', 'noBidReason', 'evaluations', 'deliverables', 'recDraft', 'skipPresales', 'createdAt', 'updatedAt', 'deletedAt',
   ...SLOT.flatMap((s) => ['productTsp' + s, 'module' + s])];
 
 /** UI change → PATCH body (renamed fields; empty values become null). */

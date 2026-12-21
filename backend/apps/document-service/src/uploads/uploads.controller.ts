@@ -7,11 +7,11 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 
+import { resolveMaxUploadBytes } from '../config/upload-limits';
+
 import { UploadsService } from './uploads.service';
 
-const maxUploadBytes = Number(
-  process.env.DOCUMENT_MAX_UPLOAD_BYTES ?? 25 * 1024 * 1024,
-);
+const maxUploadBytes = resolveMaxUploadBytes();
 
 @ApiTags('Uploads')
 @Controller('uploads')

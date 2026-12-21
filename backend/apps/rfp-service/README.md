@@ -28,7 +28,7 @@ Database connection reuses shared `DB_*` variables; only `DB_NAME` must be `rfp_
 | GET | `/api/v1/rfps` | List with pagination and filters |
 | GET | `/api/v1/rfps/:rfpId` | Get by id |
 | PATCH | `/api/v1/rfps/:rfpId` | Partial update |
-| DELETE | `/api/v1/rfps/:rfpId` | Soft delete |
+| DELETE | `/api/v1/rfps/:rfpId` | Disabled (405): RFPs are never deleted |
 | GET | `/api/v1/rfps/lead/:leadId` | List by lead (UUID) |
 | GET | `/api/v1/rfps/opportunity/:opportunityId` | List by opportunity (UUID) |
 | GET | `/api/v1/rfps/:rfpId/documents/:documentId/download` | Download linked PDF (binary) |

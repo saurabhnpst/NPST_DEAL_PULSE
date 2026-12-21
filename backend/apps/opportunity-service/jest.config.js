@@ -8,6 +8,6 @@ module.exports = {
   transform: {
     '^.+\.ts$': 'ts-jest',
   },
-  setupFiles: ['<rootDir>/jest.setup.js'],
+  setupFiles: ['<rootDir>/../../test/internal-auth-secret.setup.js', '<rootDir>/jest.setup.js'],
   testEnvironment: 'node',
 };

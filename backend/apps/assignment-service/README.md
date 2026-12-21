@@ -1,12 +1,12 @@
 # assignment-service
 
-NestJS service for DealPlus assignments (PRD US-15 and Step 5):
+NestJS service for DealPulse assignments (PRD US-15 and Step 5):
 
 - **Technical assignments:** Product → default Tech Lead master, RFP requirements grouped per product,
   Solution Manager approval, review queue for unmapped requirements.
 - **Sales → Pre-Sales handoffs:** Solutions owner, status, due date, pending inputs.
 
-Port **3007**, prefix `/api/v1`, Swagger at **`/api/docs`**, database **`assignment_db`**.
+Port **3007**, prefix `/api/v1`, Swagger at **`/api/docs`**, database **`assignment_db`** on local MySQL (setup: `docs/local-application-startup-guide.md`).
 
 - **API contract:** [API.md](./API.md)
 - **Architecture** (+ plain-language overview): [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)

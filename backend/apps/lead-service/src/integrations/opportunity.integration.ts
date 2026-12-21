@@ -1,6 +1,8 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Lead } from '../entities/lead.entity';
+import { istDay } from '../../../../libs/common/src/ist-date';
+import { serviceAuthHeaders } from '../../../../libs/common/src/auth/internal-identity';
 
 export interface LeadConversionPayload {
   leadId: string;
@@ -45,19 +47,30 @@ export class OpportunityIntegration {
       account ||
       `Opportunity from lead ${lead.id.slice(0, 8)}`;
     const tsp = lead.productTsp?.trim() || lead.product?.trim() || 'TSP';
+    const extra = [lead.productTsp2, lead.productTsp3, lead.productTsp4]
+      .map((p) => p?.trim())
+      .filter((p): p is string => !!p && p !== '—')
+      .map((p, i) => ({ productSlot: i + 2, productTsp: p.slice(0, 64), modules: [] as string[] }));
     return {
       name: name.slice(0, 120),
       accountName: (account || name).slice(0, 255),
-      closeDate: close.toISOString().slice(0, 10),
+      closeDate: istDay(close),
       stage: 'Qualification',
       arr: 0,
       oneTime: 0,
-      products: [{ productSlot: 1, productTsp: tsp.slice(0, 64), modules: [] }],
+      products: [{ productSlot: 1, productTsp: tsp.slice(0, 64), modules: this.primaryModules(lead, tsp) }, ...extra],
       // carry over owner / vertical / source from the lead (v14: "Converting a lead carries over account, product, source and owner")
       ...(/^\d+$/.test(lead.ownerId ?? '') ? { ownerUserId: Number(lead.ownerId) } : {}),
       ...(lead.leadRecordType ? { recordType: lead.leadRecordType.includes('PPAS') ? 'PPAS' : 'TSP' } : {}),
       ...(lead.leadSource ? { leadSource: lead.leadSource } : {}),
     };
+  }
+
+  /** Modules of the primary product, read from the column the portal stores them in (BBPS / IMPS / UPI). */
+  private primaryModules(lead: Lead, product: string): string[] {
+    const p = product.toUpperCase();
+    const list = p.includes('BBPS') ? lead.moduleBbps : p.includes('IMPS') ? lead.moduleImps : lead.moduleUpi;
+    return Array.isArray(list) ? list.filter((m) => typeof m === 'string' && m.trim() !== '') : [];
   }
 
   /**
@@ -79,6 +92,8 @@ export class OpportunityIntegration {
         headers: {
           'Content-Type': 'application/json',
           ...(payload.convertedBy ? { 'x-changed-by': payload.convertedBy } : {}),
+          ...(/^\d+$/.test(payload.convertedBy ?? '') ? { 'x-user-id': payload.convertedBy as string } : {}),
+          ...serviceAuthHeaders('lead-service', 'POST', url, payload.convertedBy),
         },
         body: JSON.stringify(body),
       });

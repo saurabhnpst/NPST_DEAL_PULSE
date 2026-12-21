@@ -1,6 +1,6 @@
 # delivery-service
 
-NestJS application scaffold for the DealPlus Delivery capability.
+NestJS application scaffold for the DealPulse Delivery capability.
 
 - Entry point: `src/main.ts`
 - Module: `src/app.module.ts`

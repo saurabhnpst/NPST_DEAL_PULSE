@@ -1,17 +1,17 @@
-# DealPlus Backend (NestJS monorepo)
+# DealPulse Backend (NestJS monorepo)
 
 ## RFP + Document Service (Phase 2.3)
 
 ### Ports and databases
 
-| Application       | Port | Database              | Notes                                      |
-|-------------------|-----:|-----------------------|--------------------------------------------|
-| Document Service  | 3005 | `document_db` | MinIO + ClamAV required for uploads        |
-| RFP Service       | 3004 | `rfp_db`             | Calls Document Service over HTTP           |
-| API Gateway       | 3000 | —                    | Scaffold                                   |
-| Auth Service      | 3001 | —                    | Auth module — future team                  |
-| Lead Service      | 3002 | —                    |                                            |
-| Opportunity Service | 3005 | —                  | Conflicts with Document Service if both run locally — use one at a time |
+| Application         | Port | Database      | Notes                                                                   |
+| ------------------- | ---: | ------------- | ----------------------------------------------------------------------- |
+| Document Service    | 3005 | `document_db` | MinIO + ClamAV required for uploads                                     |
+| RFP Service         | 3004 | `rfp_db`      | Calls Document Service over HTTP                                        |
+| API Gateway         | 3000 | —             | Scaffold                                                                |
+| Auth Service        | 3001 | —             | Auth module — future team                                               |
+| Lead Service        | 3002 | —             |                                                                         |
+| Opportunity Service | 3005 | —             | Conflicts with Document Service if both run locally — use one at a time |
 
 Use **separate `DB_NAME` values**. Never run Document Service migrations against `rfp_db`.
 
@@ -25,7 +25,7 @@ npm run infra:wait   # ClamAV may take 2–3 minutes on first start
 
 Compose file: `docker-compose.local.yml`  
 Provides **LocalStack S3** on port `9000` (`test` / `test`) and **ClamAV** on `3310`.  
-If you run real MinIO instead, use `dealplus_admin` / `LocalMinio@2026` (`StorageService` defaults) and `scripts/start-minio-host.sh` as a fallback when Docker Hub images are blocked.
+If you run real MinIO instead, use `dealpulse_admin` / `LocalMinio@2026` (`StorageService` defaults) and `scripts/start-minio-host.sh` as a fallback when Docker Hub images are blocked.
 
 ```bash
 npm run db:ensure   # after sourcing .env.documents.local — creates DB if missing
@@ -33,14 +33,14 @@ npm run db:ensure   # after sourcing .env.documents.local — creates DB if miss
 
 ### Environment files
 
-| File                         | Purpose                                      |
-|------------------------------|----------------------------------------------|
-| `.env`                       | Your private credentials (gitignored)        |
-| `.env.example`               | Combined template                            |
-| `.env.rfp.local.example`     | RFP Service template (`DB_NAME=rfp_db`)      |
-| `.env.documents.local.example` | Document Service template                |
+| File                           | Purpose                                 |
+| ------------------------------ | --------------------------------------- |
+| `.env`                         | Your private credentials (gitignored)   |
+| `.env.example`                 | Combined template                       |
+| `.env.rfp.local.example`       | RFP Service template (`DB_NAME=rfp_db`) |
+| `.env.documents.local.example` | Document Service template               |
 
-**Recommended:** copy the two `*.local.example` files to `.env.rfp.local` and `.env.documents.local`, paste shared MySQL host/user/password, keep distinct `DB_NAME` values. Do not overwrite `.env` if it already has remote credentials.
+**Recommended:** copy the two `*.local.example` files to `.env.rfp.local` and `.env.documents.local`, set the local MySQL password, keep distinct `DB_NAME` values. For the full stack use `apps/<service>/.env` instead: see `docs/local-application-startup-guide.md`.
 
 Document Service when running in Docker Compose networks should use `MINIO_ENDPOINT=minio` and `CLAMAV_HOST=clamav`. On the host: `localhost` / `127.0.0.1`.
 

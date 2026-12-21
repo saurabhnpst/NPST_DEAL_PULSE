@@ -6,6 +6,8 @@ export type FieldRule = {
   label: string;
   kind: 'text' | 'number' | 'date' | 'check' | 'select';
   req?: boolean;
+  /** Number fields: 0 counts as filled (the value only has to be entered). */
+  allowZero?: boolean;
   mustBe?: string;
   when?: (v: StageView) => boolean;
   reqIf?: (v: StageView) => boolean;
@@ -65,8 +67,8 @@ export const STAGE_FIELD_GROUPS: FieldGroup[] = [
   {
     stage: 0,
     fields: [
-      N('arr', 'Annual Recurring Revenue (ARR)', { req: true }),
-      N('oneTime', 'One Time Fees', { req: true }),
+      N('arr', 'Annual Recurring Revenue (ARR)', { req: true, allowZero: true }),
+      N('oneTime', 'One Time Fees', { req: true, allowZero: true }),
       S('currency', 'Currency', { req: true }),
       T('compellingEvent', 'Compelling Event', { req: true }),
     ],
@@ -107,7 +109,10 @@ export function isFilled(rule: FieldRule, v: StageView): boolean {
   const val = v[rule.key];
   if (rule.mustBe) return val === rule.mustBe;
   if (rule.kind === 'check') return !!val;
-  if (rule.kind === 'number') return Number(val) > 0;
+  if (rule.kind === 'number') {
+    if (rule.allowZero) return val !== undefined && val !== null && String(val).trim() !== '' && Number(val) >= 0;
+    return Number(val) > 0;
+  }
   return (
     val !== undefined
     && val !== null
@@ -116,8 +121,17 @@ export function isFilled(rule: FieldRule, v: StageView): boolean {
   );
 }
 
+export const DEAL_SIZE_RULE = 'Deal size (ARR + One Time Fees must be greater than 0)';
+
 /** Same as `missingFor` in `Opportunity.jsx`. */
 export function missingRequiredFields(stageIdx: number, v: StageView): string[] {
+  const missing = missingFieldLabels(stageIdx, v);
+  // Qualification: ARR or One Time may be 0, but not both (Total Deal Size First Year = ARR + One Time).
+  if (stageIdx === 0 && (Number(v.arr) || 0) + (Number(v.oneTime) || 0) <= 0) missing.push(DEAL_SIZE_RULE);
+  return missing;
+}
+
+function missingFieldLabels(stageIdx: number, v: StageView): string[] {
   return STAGE_FIELD_GROUPS.filter((g) => g.always || g.stage === stageIdx)
     .flatMap((g) =>
       g.fields

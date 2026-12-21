@@ -1,3 +1,4 @@
+import { OpportunityRole } from '../common/opportunity-role.guard';
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { ok } from '../common/api-response';
 import { ActorId, pickActor } from '../common/actor';
@@ -14,6 +15,7 @@ export class OpportunityCommercialsController {
   }
 
   @Patch()
+  @OpportunityRole('edit')
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateCommercialsDto,
@@ -23,6 +25,7 @@ export class OpportunityCommercialsController {
   }
 
   @Post('versions')
+  @OpportunityRole('edit')
   async saveVersion(
     @Param('id') id: string,
     @Body() dto: SaveCommercialVersionDto,

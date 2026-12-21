@@ -15,6 +15,10 @@ import { MERCHANT_CATEGORIES } from '../data/merchantCategories.js';
 import { useTeams, TeamsBadge } from '../components/Teams.jsx';
 import { ownerOptions, OWNER_OPTIONS, PRESALES_OPTIONS } from '../data/peopleOptions.js';
 import { Badge, ReadOnlyNote, Stepper, Tabs, Timeline, Toast, Modal, MultiPick } from '../components/ui.jsx';
+import TechnicalAssignmentPanel from '../components/TechnicalAssignmentPanel.jsx';
+import ChangePresales from '../components/ChangePresales.tsx';
+import FallbackPanel from '../components/FallbackPanel.tsx';
+import { formatDateOnlyDisplay, formatTimeIST } from '../lib/istDateTime.js';
 
 const EARLY_STAGES = ['Qualification', 'Needs Analysis', 'Impact Analysis', 'Proposal'];
 const LATE_STAGES = ['Negotiation'];
@@ -24,7 +28,7 @@ const stageTasksFor = (opp) => opp.tasks.filter((t) => (t.stage || opp.stage) ==
 const TABS = ['Details', 'Pre-PO evaluation', 'RFP & compliance', 'Proposal & decision', 'Commercials & PO', 'Documents', 'History'];
 const TSP = ['—', ...PRODUCTS_2_4];
 const REVIEWER_ROLES = ['Legal', 'Finance', 'Compliance', 'Security'];
-const short = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—');
+const short = (iso) => (iso ? formatDateOnlyDisplay(iso) : '—');
 const uid = () => Math.random().toString(36).slice(2, 8);
 
 // ---- field spec (labels follow the design) ----
@@ -57,7 +61,7 @@ const GROUPS = [
     N('yearlyVolumeProjection', 'Yearly Volume Projection', { plain: 1 }), D('projectStartExpected', 'Project Start Date (Expected)'),
     T('spocFirstName', 'SPOC First Name'), D('firstBillingExpected', 'First Billing Date(Expected)'),
     T('spocLastName', 'SPOC Last Name'), R('_prob', 'Probability (%)', { note: 'Set by stage' }),
-    S('businessType', 'Type', BUSINESS_TYPES), S('presales', 'Pre-Sales owner', PRESALES_OPTIONS),
+    S('businessType', 'Type', BUSINESS_TYPES), R('presales', 'Pre-Sales person', { note: 'Chosen by Sales' }),
     S('territory', 'Territory', TERRITORIES), R('convertedFrom', 'Converted from lead')
   ] },
   { name: 'Industry information', always: true, fields: [
@@ -76,7 +80,7 @@ const GROUPS = [
     S('productOwner', 'Product Owner', ['', ...PRODUCT_OWNERS])
   ] },
   { name: 'Stage 1 · Qualification', stage: 0, fields: [
-    R('_totalArr', 'Total ARR'), N('arr', 'Annual Recurring Revenue (ARR)', { req: 1 }), N('oneTime', 'One Time Fees', { req: 1 }),
+    R('_totalArr', 'Total ARR'), N('arr', 'Annual Recurring Revenue (ARR)', { req: 1, allowZero: 1 }), N('oneTime', 'One Time Fees', { req: 1, allowZero: 1 }),
     R('_amount', 'Amount(First Year)', { note: 'ARR + One Time Fees' }), R('_tcv', 'Total Contract Value (TCV)', { note: 'First year + later years' }),
     S('contractYears', 'Contract Duration (number of years)', CONTRACT_YEARS), S('billingFrequency', 'Billing Frequency/Cycle (Annual/Monthly)', ['', ...BILLING_FREQUENCIES]),
     S('currency', 'Currency', ['INR', 'USD'], { req: 1 }), T('compellingEvent', 'Compelling Event', { req: 1 }),
@@ -92,7 +96,7 @@ const GROUPS = [
     T('economicBuyer', 'Who is the Economic Buyer?'), C('champion', 'Is the Champion identified?'),
     C('nda', 'NDA?'), C('championOk', 'Champion engaged and validated?'),
     T('strategy', 'Competitive strategy?'), S('reqReceived', 'Confirm Requirements/Doc Received?', YES_NO, { req: 1, mustBe: 'Yes' }),
-    S('presalesInvolved', 'Pre sales / Product involved', YES_NO), T('presalesName', 'Pre sales Person Name', { note: 'Required when Pre sales / Product involved = Yes', when: (v) => v.presalesInvolved === 'Yes', reqIf: (v) => v.presalesInvolved === 'Yes' })
+    S('presalesInvolved', 'Pre sales / Product involved', YES_NO), T('presalesName', 'Pre sales Person Name', { lock: (v) => !v.skipPresales, note: 'Required when Pre sales / Product involved = Yes', when: (v) => v.presalesInvolved === 'Yes', reqIf: (v) => v.presalesInvolved === 'Yes' })
   ] },
   { name: 'Stage 3 · Impact Analysis', stage: 2, fields: [
     S('ebAligned', 'Economic Buyer Aligned?', YES_NO), T('success', 'What is Success criteria?'),
@@ -109,12 +113,12 @@ const GROUPS = [
     T('discount', 'Discounted asked?'), D('signDate', 'Date of signing the contract?', { when: (v) => v.contractSigned === 'Yes', reqIf: (v) => v.contractSigned === 'Yes' }),
     S('commercials', 'Commercials', ['', ...YES_NO]), S('bankInterview', 'Bank Interview', ['', ...YES_NO]),
     S('documentation', 'Documentation', ['', ...YES_NO]), S('bankApproval', 'Bank Approval', ['', ...YES_NO]),
-    S('uatAgreement', 'UAT Agreement', ['', ...YES_NO]), S('poReceived', 'PO Received', ['', ...YES_NO])
+    S('uatAgreement', 'UAT Agreement', ['', ...YES_NO]), R('poReceived', 'PO Received', { note: 'Set when the deal is closed as Won (Closed Won = PO received)' })
   ] },
   { name: 'Stage 6 · Closed Won', won: true, fields: [
     D('projectStartActual', 'Project Start Date (Actual)'), D('firstBillingDate', 'First Billing Date'),
-    D('poDate', 'PO Date', { req: 1 }), N('firstBillingValue', 'First Billing Value'),
-    N('poValue', 'PO Value', { req: 1 })
+    R('poDate', 'PO Date', { note: 'Recorded with “Close deal → Closed Won”' }), N('firstBillingValue', 'First Billing Value'),
+    R('poValue', 'PO Value', { note: 'Recorded with “Close deal → Closed Won”' })
   ] },
   { name: 'Stage 7 · Closed Lost', lost: true, fields: [S('lostReason', 'Lost Reason', ['', ...LOST_REASONS], { req: 1 }), T('lostReasonRemark', 'Lost Reason Remark')] },
   { name: 'On Hold', hold: true, fields: [S('holdReason', 'Hold Reason', ['', ...HOLD_REASONS], { req: 1 }), T('holdDetails', 'Hold Reason Remarks'), D('holdUntil', 'Review hold by')] }
@@ -124,11 +128,18 @@ const isFilled = (f, v) => {
   const val = v[f.key];
   if (f.mustBe) return val === f.mustBe;
   if (f.t === 'check') return !!val;
+  if (f.t === 'number' && f.allowZero) return val !== undefined && val !== null && String(val).trim() !== '' && Number(val) >= 0;
   if (f.t === 'number') return Number(val) > 0;
   return val !== undefined && val !== null && String(val).trim() !== '' && val !== '—';
 };
-const missingFor = (stageIdx, v) => GROUPS.filter((g) => g.stage === stageIdx || g.always)
-  .flatMap((g) => g.fields.filter((f) => (f.req || (f.reqIf && f.reqIf(v))) && (!f.when || f.when(v)) && !isFilled(f, v)).map((f) => f.label));
+// Same rule as the backend (stage-field-rules.ts): ARR or One Time may be 0, but ARR + One Time must be > 0.
+const DEAL_SIZE_RULE = 'Deal size (ARR + One Time Fees must be greater than 0)';
+const missingFor = (stageIdx, v) => {
+  const missing = GROUPS.filter((g) => g.stage === stageIdx || g.always)
+    .flatMap((g) => g.fields.filter((f) => (f.req || (f.reqIf && f.reqIf(v))) && (!f.when || f.when(v)) && !isFilled(f, v)).map((f) => f.label));
+  if (stageIdx === 0 && (Number(v.arr) || 0) + (Number(v.oneTime) || 0) <= 0) missing.push(DEAL_SIZE_RULE);
+  return missing;
+};
 
 export default function Opportunity() {
   const { id } = useParams();
@@ -147,6 +158,7 @@ export default function Opportunity() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      setLoaded(false);
       setOppFetch({ loading: true, error: null });
       try {
         await refresh();
@@ -188,8 +200,12 @@ export default function Opportunity() {
     ? !!can.editOppLate // non-RFP deal: Sales owns every stage (Qualification → Negotiation); Pre-Sales / Solution can't edit
     : (can.editOppEarly && EARLY_STAGES.includes(opp.stage)) || (can.editOppLate && LATE_STAGES.includes(opp.stage));
   const presalesCan = can.createEval && !opp.skipPresales; // Pre-Sales extras (evaluations, documents) are off for non-RFP deals
-  const canEdit = can.editOpp && OPEN_STAGES.includes(opp.stage) && inBand;
-  const canCloseDeal = can.editOppLate && CLOSEABLE_STAGES.includes(opp.stage);
+  // `raw` may be an older copy from the list: no edits until the current record has loaded, or a save could overwrite newer data
+  const canEdit = loaded && can.editOpp && OPEN_STAGES.includes(opp.stage) && inBand;
+  const isOwner = String(opp.ownerUserId || '') === String(user.id);
+  // while a deal is on hold only its owning Sales user may close it (the server checks this too)
+  const canCloseDeal = can.editOppLate && CLOSEABLE_STAGES.includes(opp.stage) && (opp.stage !== 'On Hold' || isOwner);
+  const canTagPresales = loaded && !!can.submitSynopsis && !opp.skipPresales && [...OPEN_STAGES, 'On Hold'].includes(opp.stage);
   const editing = !!form && canEdit;
   const v = editing ? form : opp;
   const idx = OPEN_STAGES.indexOf(opp.stage);
@@ -207,6 +223,8 @@ export default function Opportunity() {
       if (msg) say(msg);
       return true;
     } catch (e) {
+      // someone else saved first: load their version so the change can be redone on top of it
+      if (e?.status === 409) await refresh().catch(() => {});
       say(e?.message || 'Save failed');
       return false;
     }
@@ -242,10 +260,11 @@ export default function Opportunity() {
   };
   const isHold = (c) => c.to === 'On Hold';
   const overridePart = (c) => (needsOverride && !isHold(c) ? { earlyClose: true, overrideReason: c.overrideReason, overrideJustification: c.overrideJustification.trim() } : {});
-  const openClose = (to = 'Closed Won') => setClosing({ to, reason: '', remark: '', holdReason: '', holdDetails: '', holdUntil: plusDays(30), poDate: opp.poDate || '', poValue: opp.poValue || '', projectStartActual: '', firstBillingDate: '', firstBillingValue: '', overrideReason: '', overrideJustification: '' });
+  const openClose = (to = 'Closed Won') => setClosing({ to, reason: '', remark: '', noBidReason: '', holdReason: '', holdDetails: '', holdUntil: plusDays(30), poDate: opp.poDate || '', poValue: opp.poValue || '', projectStartActual: '', firstBillingDate: '', firstBillingValue: '', overrideReason: '', overrideJustification: '' });
   const closeValid = closing && (
     isHold(closing) ? (closing.holdReason && closing.holdDetails.trim())
       : (closing.to !== 'Closed Lost' || closing.reason) && (closing.to !== 'Closed Won' || (closing.poDate && Number(closing.poValue) > 0))
+        && (closing.to !== 'No Bid' || closing.noBidReason.trim())
         && (!needsOverride || (closing.overrideReason && closing.overrideJustification.trim()))
   );
   const close = async () => {
@@ -256,7 +275,7 @@ export default function Opportunity() {
       if (isHold(c)) return opportunityService.hold(key, clean({ holdReason: c.holdReason, holdDetails: c.holdDetails.trim(), holdUntil: c.holdUntil }));
       if (c.to === 'Closed Lost') return opportunityService.closeLost(key, clean({ lostReason: c.reason, lostReasonRemark: c.remark.trim(), ...override }));
       if (c.to === 'Closed Won') return opportunityService.closeWon(key, clean({ poDate: c.poDate, poValue: Number(c.poValue), projectStartActual: c.projectStartActual, firstBillingDate: c.firstBillingDate, firstBillingValue: c.firstBillingValue === '' ? '' : Number(c.firstBillingValue), ...override }));
-      return opportunityService.closeNoBid(key, clean(override));
+      return opportunityService.closeNoBid(key, clean({ noBidReason: c.noBidReason.trim(), ...override }));
     }, isHold(c) ? 'Opportunity put on hold · reason recorded' : 'Deal marked ' + c.to + (needsOverride ? ' · early-close override logged' : ''));
     if (ok) { setClosing(null); setForm(null); }
   };
@@ -268,6 +287,7 @@ export default function Opportunity() {
         <h1 className="h1">{opp.name} · {opp.account}</h1>
         <div className="row wrap gap16 s14">
           <span><span className="muted">Owner</span> <b>{opp.owner}</b></span>
+          {!opp.skipPresales && <span><span className="muted">Pre-Sales</span> <b>{opp.presales}</b>{canTagPresales && <ChangePresales opp={opp} act={act} />}</span>}
           <span><span className="muted">Amount (First Year)</span> <b>{inr(dealValue(opp))}</b></span>
           <span><span className="muted">TCV</span> <b>{inr(tcv(opp))}</b></span>
           <span><span className="muted">Close Date</span> <b>{fmtDate(opp.updatedCloseDate || opp.closeDate)}</b></span>
@@ -295,9 +315,9 @@ export default function Opportunity() {
           ? <p className="banner">Current stage <b>{opp.stage}</b></p>
           : opp.stage === 'On Hold'
             ? <p className="warn">This opportunity is <b>On Hold</b>{opp.holdReason ? <> · hold reason: <b>{opp.holdReason}</b></> : ''}{opp.holdDetails ? ` — ${opp.holdDetails}` : ''}{opp.holdFrom ? ` · held at ${opp.holdFrom}` : ''}{opp.holdUntil ? ` · review by ${fmtDate(opp.holdUntil)}` : ''}.</p>
-            : <p className={opp.stage === 'Closed Won' ? 'ok' : 'warn'}>This opportunity is <b>{opp.stage}</b>{opp.lostReason ? ` · ${opp.lostReason}` : ''}{opp.lostReasonRemark ? ` — ${opp.lostReasonRemark}` : ''}{opp.poValue && opp.stage === 'Closed Won' ? ` · PO ${inr(opp.poValue)}${opp.poDate ? ' on ' + fmtDate(opp.poDate) : ''}` : opp.closedValue ? ` · closed ${inr(opp.closedValue)}` : ''}.</p>}
+            : <p className={opp.stage === 'Closed Won' ? 'ok' : 'warn'}>This opportunity is <b>{opp.stage}</b>{opp.stage === 'No Bid' && opp.noBidReason ? ` · ${opp.noBidReason}` : ''}{opp.lostReason ? ` · ${opp.lostReason}` : ''}{opp.lostReasonRemark ? ` — ${opp.lostReasonRemark}` : ''}{opp.poValue && opp.stage === 'Closed Won' ? ` · PO ${inr(opp.poValue)}${opp.poDate ? ' on ' + fmtDate(opp.poDate) : ''}` : opp.closedValue ? ` · closed ${inr(opp.closedValue)}` : ''}.</p>}
       </div>
-      {opp.stage === 'On Hold' && <FallbackPanel opp={opp} canAct={!!can.fallback} act={act} />}
+      {opp.stage === 'On Hold' && <FallbackPanel opp={opp} stages={OPEN_STAGES} canDecide={!!can.fallback} canRequest={loaded && !!can.editOppLate && isOwner} act={act} />}
 
       {closing && (
         <Modal title={isHold(closing) ? 'Put on hold' : 'Close deal'} onClose={() => setClosing(null)} footer={<>
@@ -312,6 +332,8 @@ export default function Opportunity() {
               {!isHold(closing) && <label className="fl">Outcome *<select className="in" value={closing.to} onChange={(e) => setClosing({ ...closing, to: e.target.value })}><option>Closed Won</option><option>Closed Lost</option><option>No Bid</option></select></label>}
               {closing.to === 'Closed Lost' && <label className="fl">Lost Reason *<select className="in" value={closing.reason} onChange={(e) => setClosing({ ...closing, reason: e.target.value })}><option value="">Choose…</option>{LOST_REASONS.map((r) => <option key={r}>{r}</option>)}</select></label>}
               {isHold(closing) && <label className="fl" style={{ gridColumn: '1 / -1' }}>Hold Reason *<select className="in" value={closing.holdReason} onChange={(e) => setClosing({ ...closing, holdReason: e.target.value })}><option value="">--None--</option>{HOLD_REASONS.map((r) => <option key={r}>{r}</option>)}</select></label>}
+              {closing.to === 'No Bid' && <label className="fl" style={{ gridColumn: '1 / -1' }}>No Bid Reason *<textarea className="in ta" rows={3} placeholder="Why is NPST not bidding? e.g. eligibility criteria not met, scope outside our products" value={closing.noBidReason} onChange={(e) => setClosing({ ...closing, noBidReason: e.target.value })} /></label>}
+              {closing.to === 'Closed Won' && <p className="muted s13" style={{ gridColumn: '1 / -1', margin: 0 }}>Closed Won means the PO has been received: enter the PO date and value from the PO.</p>}
               {closing.to === 'Closed Lost' && <label className="fl" style={{ gridColumn: '1 / -1' }}>Lost Reason Remark<input className="in" value={closing.remark} placeholder="e.g. Lead transferred to another team" onChange={(e) => setClosing({ ...closing, remark: e.target.value })} /></label>}
             </div>
             {closing.to === 'Closed Won' && (
@@ -326,7 +348,7 @@ export default function Opportunity() {
             {isHold(closing) && (
               <>
                 <label className="fl">Hold Reason Remarks *<textarea className="in ta" rows={3} placeholder="Why is it on hold? What is blocking the deal, and what was the bank told?" value={closing.holdDetails} onChange={(e) => setClosing({ ...closing, holdDetails: e.target.value })} /></label>
-                <label className="fl">Review hold by<input className="in" type="date" value={closing.holdUntil} onChange={(e) => setClosing({ ...closing, holdUntil: e.target.value })} /><span className="note">Sales and the P&amp;L Head can define a fallback plan and reopen the opportunity at any time.</span></label>
+                <label className="fl">Review hold by<input className="in" type="date" value={closing.holdUntil} onChange={(e) => setClosing({ ...closing, holdUntil: e.target.value })} /><span className="note">You can close the deal or request a re-evaluation at any time; the P&amp;L Head then reopens it or declines.</span></label>
               </>
             )}
             {needsOverride && !isHold(closing) && (
@@ -346,11 +368,11 @@ export default function Opportunity() {
       <div className="opp-grid">
         <div className="col gap16" style={{ minWidth: 0 }}>
           {tab === 'Details' && <DetailsTab v={v} opp={opp} editing={editing} canEdit={canEdit} setForm={setForm} save={save} startEdit={startEdit} missing={missing} openStageTasks={openStageTasks} idx={idx} advance={advance} focus={focus} />}
-          {tab === 'Pre-PO evaluation' && <PrePoTab opp={opp} canEdit={canEdit || presalesCan} say={say} />}
-          {tab === 'RFP & compliance' && <RfpTab opp={opp} />}
+          {tab === 'Pre-PO evaluation' && <PrePoTab opp={opp} canEdit={presalesCan} say={say} />}
+          {tab === 'RFP & compliance' && <RfpTab opp={opp} say={say} />}
           {tab === 'Proposal & decision' && <DecisionTab opp={opp} canEdit={canEdit} patch={patch} say={say} />}
-          {tab === 'Commercials & PO' && <CommercialsTab opp={opp} canEdit={canEdit} patch={patch} say={say} act={act} />}
-          {tab === 'Documents' && <DocumentsTab opp={opp} canEdit={canEdit || presalesCan} act={act} loaded={loaded} />}
+          {tab === 'Commercials & PO' && <CommercialsTab opp={opp} canEdit={canEdit} canPo={(canEdit || (!!can.editOppLate && opp.stage === 'Closed Won')) && !['Closed Lost', 'No Bid'].includes(opp.stage)} patch={patch} say={say} act={act} />}
+          {tab === 'Documents' && <DocumentsTab opp={opp} canEdit={canEdit || presalesCan} canUploadRfp={loaded && !!can.submitSynopsis && OPEN_STAGES.includes(opp.stage)} act={act} loaded={loaded} />}
           {tab === 'History' && <HistoryTab opp={opp} canEdit={canEdit} act={act} />}
         </div>
         <SidePanels opp={opp} canEdit={canEdit} patch={patch} nav={nav} />
@@ -362,8 +384,11 @@ export default function Opportunity() {
 
 // ---------------- Details ----------------
 function DetailsTab({ v, opp, editing, canEdit, setForm, save, startEdit, missing, openStageTasks, idx, advance, focus }) {
+  const { state } = useStore();
+  const sourceLead = state.leads.find((l) => l.oppId?.trim() === opp.id); // the link is stored on the lead
   const meta = stageMeta(opp.stage);
   const roVal = {
+    convertedFrom: sourceLead?.company || '—',
     _stage: `${STAGE_NO[opp.stage] ? STAGE_NO[opp.stage] + ' - ' : ''}${opp.stage}`, _prob: meta.prob + '%', _forecast: meta.forecast,
     _recordType: v.recordType || 'TSP', _vertical: v.recordType === 'PPAS' ? 'EVOK' : 'TSP',
     _totalArr: inr(num(v.updatedArr) || num(v.arr)), _amount: `${inr(amountFirstYear(v))} · ${category(amountFirstYear(v))}`, _tcv: inr(tcv(v))
@@ -410,7 +435,7 @@ function DetailsTab({ v, opp, editing, canEdit, setForm, save, startEdit, missin
         return <label key={f.key} className="fl">{lab}<select className="in" disabled={!editing} value={val ?? ''} onChange={onChange}>{opts.map((o) => <option key={o || '_none'} value={o}>{o || '--None--'}</option>)}</select>{note}</label>;
       }
       default:
-        return <label key={f.key} className="fl">{lab}<input className="in" type={f.t} readOnly={!editing} value={val ?? ''} onChange={(e) => set(f.key, f.t === 'number' ? Number(e.target.value) : e.target.value)} />{f.t === 'number' && val && !f.plain ? <span className="note">{inr(val)}</span> : note}</label>;
+        return <label key={f.key} className="fl">{lab}<input className="in" type={f.t} readOnly={!editing || !!f.lock?.(v)} value={val ?? ''} onChange={(e) => set(f.key, f.t === 'number' ? Number(e.target.value) : e.target.value)} />{f.t === 'number' && val && !f.plain ? <span className="note">{inr(val)}</span> : note}</label>;
     }
   };
 
@@ -503,58 +528,6 @@ function StageActions({ g, idx, editing, save, startEdit, advance, missing }) {
   );
 }
 
-// ---------------- On hold · fallback & reopen ----------------
-function FallbackPanel({ opp, canAct, act }) {
-  const blank = { plan: '', suggestion: '', comment: '', stage: opp.holdFrom && OPEN_STAGES.includes(opp.holdFrom) ? opp.holdFrom : OPEN_STAGES[0] };
-  const [f, setF] = useState(null);
-  const list = opp.fallbacks || [];
-  const body = () => ({ plan: f.plan.trim(), comment: f.comment.trim(), ...(f.suggestion.trim() ? { suggestion: f.suggestion.trim() } : {}) });
-  const saveOnly = async () => {
-    if (await act((key) => opportunityService.fallback(key, body()), 'Fallback plan saved')) setF(null);
-  };
-  const reopen = async () => {
-    if (await act((key) => opportunityService.reopen(key, { ...body(), stage: f.stage }), `Opportunity reopened at ${f.stage}`)) setF(null);
-  };
-  return (
-    <section className="panel col gap12 hold-panel" aria-label="Fallback and reopen">
-      <div className="row between wrap gap8">
-        <div>
-          <h2 className="h2">Fallback &amp; reopen</h2>
-          <p className="muted s13" style={{ margin: '4px 0 0' }}>Sales and the P&amp;L Head can record a fallback plan and reopen this opportunity, with comments and suggestions.</p>
-        </div>
-        {canAct && !f && <button className="btn-p" onClick={() => setF(blank)}>+ Define fallback</button>}
-      </div>
-      {f && (
-        <div className="col gap10" style={{ background: '#F7FAFE', borderRadius: 8, padding: 14 }}>
-          <label className="fl">Fallback plan *<textarea className="in ta" rows={2} placeholder="e.g. Offer a phased rollout starting with the AA module in Q1" value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })} /></label>
-          <div className="grid2">
-            <label className="fl">Suggestion<textarea className="in ta" rows={2} placeholder="e.g. Revisit pricing with an opex model" value={f.suggestion} onChange={(e) => setF({ ...f, suggestion: e.target.value })} /></label>
-            <label className="fl">Comment *<textarea className="in ta" rows={2} placeholder="Context for the team" value={f.comment} onChange={(e) => setF({ ...f, comment: e.target.value })} /></label>
-          </div>
-          <label className="fl" style={{ maxWidth: 320 }}>Reopen at stage<select className="in" value={f.stage} onChange={(e) => setF({ ...f, stage: e.target.value })}>{OPEN_STAGES.map((st) => <option key={st}>{st}</option>)}</select><span className="note">Used only when you click “Save &amp; reopen opportunity”{opp.holdFrom ? ` · was at ${opp.holdFrom} before the hold` : ''}</span></label>
-          <div className="row gap8 wrap">
-            <button className="btn" disabled={!f.plan.trim() || !f.comment.trim()} onClick={saveOnly}>Save fallback</button>
-            <button className="btn-p" disabled={!f.plan.trim() || !f.comment.trim()} onClick={reopen}>Save &amp; reopen opportunity</button>
-            <button className="btn" onClick={() => setF(null)}>Cancel</button>
-          </div>
-        </div>
-      )}
-      {list.length > 0 ? (
-        <ol className="cmt-list">
-          {list.map((c, i) => (
-            <li key={i} className={'cmt ' + (c.kind === 'Reopened' ? 'g' : 'a')}>
-              <div className="row between gap8 wrap"><Badge tone={c.kind === 'Reopened' ? 'green' : 'amber'}>{c.kind === 'Reopened' ? `Reopened at ${c.stage}` : 'Fallback'}</Badge><span className="s12 muted">{c.by} · {c.at}</span></div>
-              <div className="s14" style={{ marginTop: 6 }}><b>Plan:</b> {c.plan}</div>
-              {c.suggestion && <div className="s14"><b>Suggestion:</b> {c.suggestion}</div>}
-              {c.comment && <div className="s13 muted">{c.comment}</div>}
-            </li>
-          ))}
-        </ol>
-      ) : <p className="muted s13" style={{ margin: 0 }}>No fallback defined yet.</p>}
-    </section>
-  );
-}
-
 // ---------------- Pre-PO ----------------
 const EVAL_STEPS = ['Not Started', 'In Progress', 'Submitted', 'Under Bank Evaluation', 'Accepted / Changes / Rejected'];
 const EVAL_STATUSES = ['Not Started', 'In Progress', 'Submitted', 'Under Bank Evaluation', 'Accepted', 'Changes Requested', 'Rejected'];
@@ -562,6 +535,7 @@ const evalStep = (s) => (['Accepted', 'Changes Requested', 'Rejected'].includes(
 
 function PrePoTab({ opp, canEdit, say }) {
   const { user } = useAuth();
+  const owners = ownerOptions(user); // Sales / P&L people from the user directory
   const { state } = useStore();
   const { reloadWorkflow } = useBusinessData();
   const save = async (fn, msg) => { try { const r = await fn(); await reloadWorkflow(); say(msg); return r; } catch (e) { say(e?.message || 'Save failed'); return null; } };
@@ -665,13 +639,14 @@ function PrePoTab({ opp, canEdit, say }) {
 }
 
 // ---------------- RFP & compliance ----------------
-function RfpTab({ opp }) {
+function RfpTab({ opp, say }) {
   const { state } = useStore();
   const syn = state.synopses.find((s) => s.oppId === opp.id);
   const comp = state.compliance.filter((c) => c.oppId === opp.id);
   const ok = comp.filter((c) => c.rev === 'Approved').length;
-  const r = opp.rfp || (syn ? { ref: syn.rfpRef || '—', submitted: fmtDate(syn.submission || syn.due), opening: fmtDate(syn.bidOpening), emd: syn.emdAmount ? '₹' + syn.emdAmount : '—', pbg: syn.pbg || '—', owner: syn.presalesOwner || opp.presales, accepted: '' } : null);
+  const r = opp.rfp || (syn ? { ref: syn.rfpRef || '—', submitted: fmtDate(syn.submission || syn.due), opening: fmtDate(syn.bidOpening), emd: syn.emdAmount ? '₹' + syn.emdAmount : '—', pbg: syn.pbg || '—', owner: opp.presales !== '—' ? opp.presales : syn.presalesOwner, accepted: '' } : null);
   return (
+    <div className="col gap14">
     <div className="two">
       <section className="panel col gap10">
         <h2 className="h2">RFP synopsis</h2>
@@ -705,6 +680,8 @@ function RfpTab({ opp }) {
         <div><Link className="btn" to="/compliance">Open compliance matrix</Link></div>
       </section>
     </div>
+    <TechnicalAssignmentPanel opportunityId={opp.id} presalesUserId={opp.presalesUserId} onMessage={say} />
+    </div>
   );
 }
 
@@ -722,17 +699,23 @@ function DecisionTab({ opp, canEdit, patch, say }) {
   const [decNote, setDecNote] = useState('');
   const sent = dec && !dec.done && dec.recBy?.startsWith(user.name);
 
-  const submitForm = () => {
+  const submitForm = async () => {
     if (form.mode === 'upload') {
+      if (!form.file) return say('Choose the proposal file to upload');
       const ex = opp.reviews.find((r) => r.t === form.doc);
       const nextV = ex ? 'v' + (parseInt(ex.v.slice(1), 10) + 1) : 'v1';
       const reviews = ex ? opp.reviews.map((r) => (r.id === ex.id ? { ...r, v: nextV, s: 'Assigned', due: short(plusDays(3)) } : r)) : [...opp.reviews, { id: uid(), t: form.doc, v: nextV, r: '—', due: '—', s: 'Not assigned' }];
-      const fname = form.doc.replace(/\s+/g, '_') + '_' + nextV + '.pdf';
-      patch({ reviews, files: [{ id: uid(), n: fname, t: 'Proposal', v: nextV, u: user.name + ' · ' + short(plusDays(0)) }, ...opp.files] }, `Uploaded ${form.doc} ${nextV}`);
+      try {
+        await uploadDocument(form.file, 'OPPORTUNITY', opp.id, 'Proposal');
+      } catch (e) {
+        return say(e?.message || 'Upload failed');
+      }
+      // the file is stored in document-service; the review table records the new version
+      if (!(await patch({ reviews }, `Uploaded ${form.doc} ${nextV} (${form.file.name})`))) return;
       say(`${form.doc} ${nextV} uploaded` + (ex ? ' · earlier review superseded, re-review requested' : ''));
     } else {
       const ex = opp.reviews.find((r) => r.t === form.doc);
-      const row = { id: ex?.id || uid(), t: form.doc, v: ex?.v || 'v1', r: form.reviewer, due: short(form.due), s: 'Assigned', teamsAt: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }) };
+      const row = { id: ex?.id || uid(), t: form.doc, v: ex?.v || 'v1', r: form.reviewer, due: short(form.due), s: 'Assigned', teamsAt: formatTimeIST(new Date()) };
       patch({ reviews: ex ? opp.reviews.map((r) => (r.id === ex.id ? row : r)) : [...opp.reviews, row] }, `Assigned ${form.doc} to ${form.reviewer}`);
       teams(form.reviewer, `Please review “${form.doc}” for ${opp.name} (${opp.account}) — due ${short(form.due)}.`, { kind: 'Review', ctx: `${opp.name} · ${opp.account}`, link: '/opportunities/' + opp.id });
       say(`Review assigned to ${form.reviewer} · Teams message sent`);
@@ -758,8 +741,8 @@ function DecisionTab({ opp, canEdit, patch, say }) {
               <label className="fl">Reviewer *<select className="in" value={form.reviewer} onChange={(e) => setForm({ ...form, reviewer: e.target.value })}>{REVIEWER_ROLES.map((r) => <option key={r}>{r}</option>)}</select></label>
               <label className="fl">Due *<input className="in" type="date" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} /></label>
             </>}
-            {form.mode === 'upload' && <label className="fl">File<input className="in" type="file" style={{ paddingTop: 8 }} /><span className="note">Uploading a new version supersedes the current review.</span></label>}
-            <div className="row gap8" style={{ alignSelf: 'end' }}><button className="btn-p" disabled={!form.doc} onClick={submitForm}>{form.mode === 'upload' ? 'Upload' : 'Assign'}</button><button className="btn" onClick={() => setForm(null)}>Cancel</button></div>
+            {form.mode === 'upload' && <label className="fl">File *<input className="in" type="file" style={{ paddingTop: 8 }} onChange={(e) => setForm({ ...form, file: e.target.files?.[0] || null })} /><span className="note">Uploading a new version supersedes the current review.</span></label>}
+            <div className="row gap8" style={{ alignSelf: 'end' }}><button className="btn-p" disabled={!form.doc || (form.mode === 'upload' && !form.file)} onClick={submitForm}>{form.mode === 'upload' ? 'Upload' : 'Assign'}</button><button className="btn" onClick={() => setForm(null)}>Cancel</button></div>
           </div>
         )}
         <div className="tablewrap"><table>
@@ -816,11 +799,11 @@ function DecisionTab({ opp, canEdit, patch, say }) {
 }
 
 // ---------------- Commercials & PO ----------------
-function CommercialsTab({ opp, canEdit, patch, say, act }) {
+function CommercialsTab({ opp, canEdit, canPo, patch, say, act }) {
   const { user } = useAuth();
   const [lines, setLines] = useState(opp.lines);
   const [terms, setTerms] = useState({ licence: opp.licence, milestones: opp.milestones, amcTerm: opp.amcTerm });
-  const [po, setPo] = useState({ poNumber: opp.poNumber || '', poDate: opp.poDate || '', poValue: opp.poValue ?? '' });
+  const [po, setPo] = useState({ poNumber: opp.poNumber || '' });
   const [poFile, setPoFile] = useState(null); // PO file is linked to the opportunity in document-service
   const [newLine, setNewLine] = useState(null);
   useEffect(() => { setLines(opp.lines); }, [opp.lines]);
@@ -843,7 +826,7 @@ function CommercialsTab({ opp, canEdit, patch, say, act }) {
           {canEdit && <div className="row gap8">
             {dirty && <button className="btn" onClick={() => { patch({ lines }, 'Commercial values updated'); say('Saved'); }}>Save changes</button>}
             <button className="btn" onClick={() => setNewLine({ t: '', q: 1, p: 0 })}>+ Add line</button>
-            <button className="btn-p" onClick={saveVersion}>+ Save new version</button>
+            <button className="btn-p" disabled={!lines.length} onClick={saveVersion}>+ Save new version</button>
           </div>}
         </div>
         {newLine && (
@@ -869,7 +852,7 @@ function CommercialsTab({ opp, canEdit, patch, say, act }) {
                   </td>
                 ))}
                 <td className="mono muted">{opp.stage === 'Negotiation' || opp.stage === 'Closed Won' ? inr(l.p[last]) : '—'}</td>
-                <td className="mono muted">{opp.poNumber ? inr(l.p[last]) : '—'}</td>
+                <td className="mono muted">{opp.poReceived === 'Yes' ? inr(l.p[last]) : '—'}</td>
               </tr>
             ))}
             <tr><td className="w700">Total, first year</td><td />{opp.versions.map((_, vi) => <td key={vi} className="mono w700">{inr(tot(vi))}</td>)}<td className="mono">—</td><td className="mono">{opp.poValue ? inr(opp.poValue) : '—'}</td></tr>
@@ -886,17 +869,18 @@ function CommercialsTab({ opp, canEdit, patch, say, act }) {
 
       <section className="panel col gap10">
         <h2 className="h2">PO receipt</h2>
-        <p className="muted s13" style={{ margin: 0 }}>Recording the PO does not close the deal. Use “Close deal” to mark Closed Won.</p>
+        <p className="muted s13" style={{ margin: 0 }}>Closed Won and PO receipt go together: the PO date and value are recorded with “Close deal → Closed Won”, which marks the PO as received. Here you can keep the PO number and attach the PO file.</p>
         <div className="grid3">
-          <label className="fl">PO number *<input className="in" readOnly={!canEdit} placeholder="e.g. MB/IT/PO/2027/031" value={po.poNumber} onChange={(e) => setPo({ ...po, poNumber: e.target.value })} /></label>
-          <label className="fl">PO date *<input className="in" type="date" readOnly={!canEdit} value={po.poDate} onChange={(e) => setPo({ ...po, poDate: e.target.value })} /></label>
-          <label className="fl">PO value (₹)<input className="in" type="number" readOnly={!canEdit} placeholder={String(tot(last))} value={po.poValue} onChange={(e) => setPo({ ...po, poValue: e.target.value === '' ? '' : Number(e.target.value) })} /></label>
+          <label className="fl">PO number *<input className="in" readOnly={!canPo} placeholder="e.g. MB/IT/PO/2027/031" value={po.poNumber} onChange={(e) => setPo({ ...po, poNumber: e.target.value })} /></label>
+          <label className="fl">PO date<input className="in ro" readOnly value={opp.poDate ? fmtDate(opp.poDate) : '—'} /></label>
+          <label className="fl">PO value (₹)<input className="in ro mono" readOnly value={opp.poValue ? inr(opp.poValue) : '—'} /></label>
         </div>
+        <div className="s13">PO received: <b>{opp.poReceived === 'Yes' ? 'Yes (Closed Won)' : 'No'}</b></div>
         {(poFile || opp.files.find((f) => f.t === 'PO')) && <div className="s13">Attached: <b>{(poFile || opp.files.find((f) => f.t === 'PO')).n}</b></div>}
-        {canEdit && <div className="row gap8">
+        {canPo && <div className="row gap8">
           <input ref={fileRef} type="file" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) act(async (key) => { const docId = await uploadDocument(file, 'OPPORTUNITY', opp.id, 'PO'); await opportunityService.activity(key, { activityKind: 'System', summary: 'PO attached: ' + file.name }); setPoFile({ id: docId, n: file.name }); }, 'PO attached'); e.target.value = ''; }} />
           <button className="btn" onClick={() => fileRef.current?.click()}>Attach PO</button>
-          <button className="btn-p" disabled={!po.poNumber || !po.poDate} onClick={() => act((key) => opportunityService.poReceipt(key, { poNumber: po.poNumber, poDate: po.poDate, poValue: po.poValue === '' ? tot(last) : Number(po.poValue) }), 'PO receipt saved')}>Save PO receipt</button>
+          <button className="btn-p" disabled={!po.poNumber.trim() || po.poNumber.trim() === (opp.poNumber || '')} onClick={() => act(async (key) => { await opportunityService.poReceipt(key, { poNumber: po.poNumber.trim() }); await opportunityService.activity(key, { activityKind: 'System', summary: 'PO number recorded: ' + po.poNumber.trim() }); }, 'PO number saved')}>Save PO number</button>
         </div>}
       </section>
     </>
@@ -904,15 +888,21 @@ function CommercialsTab({ opp, canEdit, patch, say, act }) {
 }
 
 // ---------------- Documents ----------------
-function DocumentsTab({ opp, canEdit, act, loaded }) {
-  const [type, setType] = useState('Proposal');
+// RFP files are uploaded by Sales only (the server enforces it), at any open stage.
+const RFP_DOC_TYPES = ['RFP', 'RFP corrigendum'];
+const OTHER_DOC_TYPES = ['Compliance', 'Pre-PO deliverable', 'Proposal', 'Contract', 'PO', 'Other'];
+
+function DocumentsTab({ opp, canEdit, canUploadRfp, act, loaded }) {
+  const types = [...(canUploadRfp ? RFP_DOC_TYPES : []), ...(canEdit ? OTHER_DOC_TYPES : [])];
+  const [picked, setType] = useState('Proposal');
+  const type = types.includes(picked) ? picked : types[0];
   const ref = useRef(null);
   return (
     <section className="panel col gap10">
       <div className="row between wrap gap8">
         <h2 className="h2">Documents</h2>
-        {canEdit && <div className="row gap8">
-          <select className="in sm" aria-label="Document type" value={type} onChange={(e) => setType(e.target.value)}>{['RFP', 'RFP corrigendum', 'Compliance', 'Pre-PO deliverable', 'Proposal', 'Contract', 'PO', 'Other'].map((t) => <option key={t}>{t}</option>)}</select>
+        {types.length > 0 && <div className="row gap8">
+          <select className="in sm" aria-label="Document type" value={type} onChange={(e) => setType(e.target.value)}>{types.map((t) => <option key={t}>{t}</option>)}</select>
           <input ref={ref} type="file" hidden onChange={(e) => {
             const file = e.target.files?.[0]; if (!file) return;
             act(() => uploadDocument(file, 'OPPORTUNITY', opp.id, type), 'Uploaded ' + file.name);
@@ -957,6 +947,7 @@ function HistoryTab({ opp, canEdit, act }) {
 // ---------------- Right column ----------------
 function SidePanels({ opp, canEdit, patch }) {
   const { user } = useAuth();
+  const owners = ownerOptions(user); // Sales / P&L people from the user directory
   const { state } = useStore();
   const [task, setTask] = useState(null);
   const [person, setPerson] = useState(null);
@@ -981,7 +972,7 @@ function SidePanels({ opp, canEdit, patch }) {
     ['Compliance', comp.length ? `${okC} / ${comp.length} approved` : 'Not started', comp.length && okC === comp.length ? '#168A70' : '#8A4B00'],
     ['Reviews', opp.reviews.length ? `${okR} of ${opp.reviews.length} approved` : 'None', okR === opp.reviews.length && okR ? '#168A70' : '#8A4B00'],
     ['P&L decision', dec ? (dec.done ? dec.done.v : 'Pending') : 'Not sent', dec?.done ? (dec.done.v === 'Proceed' ? '#168A70' : '#A3221A') : '#8A4B00'],
-    ['PO', opp.poNumber || opp.poReceived === 'Yes' ? 'Received' : 'Not received', opp.poNumber || opp.poReceived === 'Yes' ? '#168A70' : '#475569']
+    ['PO', opp.poReceived === 'Yes' ? 'Received' : opp.poNumber ? `PO no. ${opp.poNumber} · not closed` : 'Not received', opp.poReceived === 'Yes' ? '#168A70' : '#475569']
   ];
 
   return (

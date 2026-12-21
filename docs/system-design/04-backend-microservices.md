@@ -4,7 +4,7 @@
 
 - Most services expose **`/api/v1`** (Compliance and Approval include Swagger at `/api/docs`).
 - Per-service env: `backend/apps/<service>/.env` loaded via `loadServiceEnv()` or service-specific loaders (`assignment-service`, `opportunity-service`, `compliance-service`).
-- `DealplusAuthModule` on several services; **passthrough guard** when `REDIS_SERVICE_URL` is unset (`libs/common/src/config/command-module.config.ts`).
+- `DealPulseAuthModule` on several services; **passthrough guard** when `REDIS_SERVICE_URL` is unset (`libs/common/src/config/command-module.config.ts`).
 
 ## Backend microservices map
 
@@ -73,7 +73,7 @@ flowchart LR
 
 - Largest service: CRUD, document download, BullMQ PDF processing, rule-based extraction, amendment compare, review audit.
 - **Migrations:** 5.
-- **Deps:** Redis, Document Service HTTP client, optional Poppler/Tesseract on host.
+- **Deps:** Redis, Document Service HTTP client, pdf.js and tesseract.js (npm packages) for text and OCR.
 - **Workers:** In-process BullMQ processors.
 - **Tests:** Broad unit + env-gated integration specs.
 
@@ -82,7 +82,7 @@ flowchart LR
 - **IMPLEMENTED** in repo: `OpportunitiesController`, stages, products, commercials, contributors, activities, history, PO, pipeline, fallback, revenue.
 - **Migrations:** `1732200000000-OpportunitySchema.ts`.
 - **Env loading:** `load-env.ts` + `OPPORTUNITY_SERVICE_PORT` (`.env.example` uses `PORT=3003`).
-- **Auth:** No `DealplusAuthModule` in `app.module.ts` (as reviewed).
+- **Auth:** No `DealPulseAuthModule` in `app.module.ts` (as reviewed).
 - **Tests:** Jest config, controller/service specs, integration spec file present.
 
 ### Approval Service — `approval_db`
@@ -90,7 +90,7 @@ flowchart LR
 - **REST:** `ApprovalsController`, `DecisionsController`, Swagger, `MockActorGuard` + `x-mock-token` for Scope 1.
 - **Persistence:** `InMemoryApprovalRepository` in `AppModule` — **not** TypeORM despite migrations under `src/database/migrations/`.
 - **Events:** `InMemoryApprovalEventPublisher` (RabbitMQ planned per `DEPENDENCY_HANDLING.md`).
-- **DealplusAuthModule:** Registered; session guard optional via Redis URL on other services pattern.
+- **DealPulseAuthModule:** Registered; session guard optional via Redis URL on other services pattern.
 - **Status:** **PARTIALLY IMPLEMENTED** — API usable in dev; not production-durable.
 
 ### Assignment Service — `assignment_db`
@@ -115,7 +115,7 @@ flowchart LR
 
 | Path | Purpose |
 |------|---------|
-| `libs/common` | `service-env.ts`, `DealplusAuthModule`, `command-module.config` |
+| `libs/common` | `service-env.ts`, `DealPulseAuthModule`, `command-module.config` |
 | `libs/command-module-auth` | `SessionAuthGuard`, Redis session reader |
 | `libs/service-config` | DB env validation (Compliance) |
 | `libs/security`, `libs/messaging` | **Empty / placeholder** |
@@ -127,4 +127,4 @@ flowchart LR
 | Gateway vs Compliance paths | Gateway proxies only `/api/v1/compliance`; service exposes `/api/v1/frameworks`, `/assessments`, etc. |
 | Opportunity port | Gateway default `3003`; `main.ts` falls back to `3005` if `OPPORTUNITY_SERVICE_PORT` and `PORT` unset — align `.env` |
 | Approval DB | Migrations + `data-source.ts` exist; runtime uses in-memory repo |
-| Document env | Some templates reference `dealplus_documents` vs `document_db` — consolidation doc applies |
+| Document env | Legacy document schema vs `document_db` — consolidation doc applies |

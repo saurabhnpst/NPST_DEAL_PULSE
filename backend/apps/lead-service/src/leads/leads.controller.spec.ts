@@ -50,11 +50,27 @@ describe('LeadsController (validation)', () => {
       .expect(400);
   });
 
+  it('never deletes a lead: DELETE answers 405 and nothing is removed', async () => {
+    const res = await request(app.getHttpServer()).delete('/leads/00000000-0000-4000-8000-000000000001').expect(405);
+    expect(res.body.message).toBe('Leads cannot be deleted');
+    expect(leadsService.remove).not.toHaveBeenCalled();
+  });
+
   it('accepts valid create payload', async () => {
     leadsService.create.mockResolvedValue({ id: '00000000-0000-4000-8000-000000000001' });
     await request(app.getHttpServer())
       .post('/leads')
-      .send({ company: 'Acme' })
+      .send({ firstName: 'Asha', company: 'Acme' })
       .expect(201);
+  });
+
+  it('rejects a create payload without a first name', async () => {
+    leadsService.create.mockClear();
+    const res = await request(app.getHttpServer())
+      .post('/leads')
+      .send({ lastName: 'Rao', company: 'Acme' })
+      .expect(400);
+    expect(JSON.stringify(res.body)).toContain('First Name is required');
+    expect(leadsService.create).not.toHaveBeenCalled();
   });
 });

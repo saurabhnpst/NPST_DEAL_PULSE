@@ -33,9 +33,9 @@ export const EDITABLE_FIELDS = [
   'proposalDate', 'criteriaKnown', 'latestFollowupDate', 'criteria',
   // Stage 5 · Negotiation
   'contractShared', 'contractSigned', 'discount', 'signDate', 'commercials',
-  'bankInterview', 'documentation', 'bankApproval', 'uatAgreement', 'poReceived',
-  // Stage 6 · Closed Won
-  'projectStartActual', 'firstBillingDate', 'poDate', 'firstBillingValue', 'poValue',
+  'bankInterview', 'documentation', 'bankApproval', 'uatAgreement',
+  // Stage 6 · Closed Won (PO date / value / received are set only by close-won)
+  'projectStartActual', 'firstBillingDate', 'firstBillingValue',
   // Stage 7 · Closed Lost
   'lostReason', 'lostReasonRemark',
   // On Hold

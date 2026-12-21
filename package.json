@@ -1,5 +1,5 @@
 {
-  "name": "dealplus-starter-kit",
+  "name": "dealpulse-starter-kit",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -12,8 +12,8 @@
     "infra:down": "npm --prefix backend run infra:down",
     "start:backend": "npm --prefix backend run start:all",
     "stop:backend": "npm --prefix backend run stop:all",
-    "start:frontend": "npm --prefix frontend run dev",
-    "smoke": "GATEWAY=http://localhost:3010 npm --prefix backend run smoke:phase3"
+    "start:frontend": "NO_PROXY=localhost,127.0.0.1,.localhost npm --prefix frontend run dev",
+    "smoke": "NO_PROXY=localhost,127.0.0.1,.localhost GATEWAY=http://localhost:3010 npm --prefix backend run smoke:phase3"
   },
   "engines": {
     "node": ">=20"

@@ -67,7 +67,7 @@ Stages: `Qualification → Needs Analysis → Impact Analysis → Proposal → N
 | `GET /opportunities/pipeline` | — | `{ openCount, pipelineValue, weightedPipeline, byStage[] }` |
 | `GET /opportunities/:id` | — | Opportunity |
 | `PATCH /opportunities/:id` | Any editable fields; `products[]` replaces all slots. `stage` is ignored | Opportunity |
-| `DELETE /opportunities/:id` | — | `{ id, publicId, deletedAt }` (soft delete) |
+| `DELETE /opportunities/:id` | — | 405: opportunities are never deleted |
 
 ### Stage actions
 All of these run in a transaction on a locked row, write a stage-history row and an `OpportunityStageChanged` event. `changedByUserId` is optional in every body.
@@ -81,8 +81,12 @@ All of these run in a transaction on a locked row, write a stage-history row and
 | `POST /opportunities/:id/close-won` | `poDate`, `poValue > 0`, `projectStartActual?`, `firstBillingDate?`, `firstBillingValue?` | Sets `poReceived = Yes`, `closeDate = poDate` |
 | `POST /opportunities/:id/close-lost` | `lostReason`, `lostReasonRemark?` | |
 | `POST /opportunities/:id/close-no-bid` | — | |
-| `POST /opportunities/:id/reopen` | `stage` (open stage), `plan`, `comment`, `suggestion?` | From On Hold only; adds a `Reopened` fallback entry |
+| `POST /opportunities/:id/reopen` | `stage` (open stage), `plan`, `comment`, `suggestion?` | P&L Head. From On Hold only, and only after the owning Sales user asked; adds a `Reopened` fallback entry |
+| `POST /opportunities/:id/reevaluation/request` | `reason` | Owning Sales user. On Hold only, one open request; adds a `Requested` entry |
+| `POST /opportunities/:id/reevaluation/decline` | `comment` | P&L Head. Needs an open request; the deal stays On Hold; adds a `Declined` entry |
 | `PATCH /opportunities/:id/fallback` | `plan`, `comment`, `suggestion?` | Adds a `Fallback` entry without moving the stage |
+
+A held deal is closed only by its owning Sales user. `stage` and the PO fields are refused in a plain `PATCH` (400).
 
 Closing (won / lost / no bid) while early-stage tasks are still open also needs `overrideReason` and `overrideJustification`. Allowed reasons are in `src/stages/stage-definitions.ts`.
 
@@ -92,6 +96,7 @@ Closing (won / lost / no bid) while early-stage tasks are still open also needs 
 | `GET/PATCH /opportunities/:id/revenue` | `arr`, `oneTime`, `updatedArr`, `year2…year5`, `updatedCloseDate`, `latestFollowupDate`, `followupDetails` | Revenue view with `_amount`, `_tcv`, `dealCategory` |
 | `GET /opportunities/:id/contributors` | — | `{ ownerUserId, presalesUserId, presalesName, dealTeam[] }` |
 | `PATCH /opportunities/:id/contributors` | Same fields | Opportunity (+ `warnings[]` if Auth Service couldn't verify a user) |
+| `PATCH /opportunities/:id/contributors/presales-owner` | `presalesUserId` | Sales only, RFP deals only; the person must have the Pre-Sales role |
 | `GET/PUT /opportunities/:id/products` | `{ products[] }`: unique slots; modules must match the product | Product[] |
 | `GET /opportunities/:id/commercials` | — | `{ lines[], versions[], licence, milestones, amcTerm, totalByVersion[], currentVersionIndex }` |
 | `PATCH /opportunities/:id/commercials` | `lines[]` (`{ id, t, q, p[] }`, same number of prices per line), `licence`, `milestones`, `amcTerm` | Commercials view |

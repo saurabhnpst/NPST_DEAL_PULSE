@@ -5,6 +5,7 @@ import {
   ParseIntPipe,
   ParseUUIDPipe,
   Post,
+  Req,
   Res,
   StreamableFile,
   UploadedFile,
@@ -20,6 +21,10 @@ import {
 } from '@nestjs/swagger';
 import { Response } from 'express';
 
+import type { IdentityRequest } from '../../../../libs/common/src/auth/require-internal-identity';
+import { AttachmentsService } from '../attachments/attachments.service';
+import { assertMayUploadRfp, isRfpLink } from '../attachments/rfp-upload.rule';
+import { resolveMaxUploadBytes } from '../config/upload-limits';
 import { DocumentsService } from '../documents/documents.service';
 
 import { VersionsService } from './versions.service';
@@ -30,6 +35,7 @@ export class VersionsController {
   constructor(
     private readonly versionsService: VersionsService,
     private readonly documentsService: DocumentsService,
+    private readonly attachmentsService: AttachmentsService,
   ) {}
 
   @Post()
@@ -40,12 +46,15 @@ export class VersionsController {
       properties: { file: { type: 'string', format: 'binary' } },
     },
   })
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: resolveMaxUploadBytes() } }))
   @ApiOperation({ summary: 'Upload a new immutable version for an existing document' })
-  uploadVersion(
+  async uploadVersion(
     @Param('documentId', ParseUUIDPipe) documentId: string,
     @UploadedFile() file: Express.Multer.File,
+    @Req() req: IdentityRequest,
   ) {
+    const links = await this.attachmentsService.listDocumentAttachments(documentId);
+    if (links.some(isRfpLink)) assertMayUploadRfp(req.dealpulseIdentity);
     return this.versionsService.uploadNewVersion(documentId, file);
   }
 

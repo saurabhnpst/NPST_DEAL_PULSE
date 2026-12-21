@@ -63,15 +63,8 @@ describe('OpportunitiesController', () => {
     expect(res).toEqual({ success: true, data: sample });
   });
 
-  it('remove wraps soft-delete payload', async () => {
-    const deleted = {
-      id: '1',
-      publicId: 'OPP-2026-00001',
-      deletedAt: '2026-03-01T00:00:00.000Z',
-    };
-    service.softDelete.mockResolvedValue(deleted);
-    const res = await controller.remove('1', 7);
-    expect(res).toEqual({ success: true, data: deleted });
-    expect(service.softDelete).toHaveBeenCalledWith('1', 7);
+  it('never deletes an opportunity', () => {
+    expect(() => controller.remove()).toThrow('Opportunities cannot be deleted');
+    expect(service.softDelete).not.toHaveBeenCalled();
   });
 });

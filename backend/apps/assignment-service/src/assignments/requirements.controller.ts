@@ -1,3 +1,4 @@
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { ok } from '../common/api-response';
@@ -25,6 +26,7 @@ export class RequirementsController {
   }
 
   @Patch(':id')
+  @AllowRoles('presales')
   @ApiOperation({ summary: 'Set or clear the product of a requirement; mapped ones join a proposal' })
   async map(@Param('id') id: string, @Body() dto: MapRequirementDto, @ActorId() actor?: number) {
     return ok(await this.service.mapRequirement(id, dto.productTsp, pickActor(actor, dto.changedByUserId)));

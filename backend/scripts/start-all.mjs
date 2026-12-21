@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Start MinIO + auth-service + API Gateway + 7 microservices with labeled logs (concurrently).
- * No Docker or Redis needed for local development.
+ * Start MinIO (or reuse Docker on :9000) + auth + gateway + microservices (concurrently).
+ * For uploads: `docker compose up -d minio` from repo root is recommended.
  */
 import { spawn } from 'child_process';
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'fs';
@@ -25,7 +25,7 @@ const names = 'minio,auth,gateway,leads,opps,rfp,docs,approval,assign,compliance
 const colors = 'brightBlue,magenta,blue,green,yellow,cyan,red,white,gray,brightBlack';
 // Gateway reads PORT from apps/api-gateway/.env (no shell-specific `PORT=` prefix, so this works on Windows too).
 const quoted = [
-  'node scripts/start-minio.mjs',
+  'node scripts/ensure-minio.mjs',
   'npm run start:auth',
   'npm run start:gateway',
   'npm run start:leads',

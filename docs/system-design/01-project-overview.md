@@ -4,7 +4,7 @@
 
 ## What DealPulse is
 
-DealPulse (DealPlus) is an enterprise **sales workflow** product for NPST: **lead → qualification → opportunity → RFP → assignment → approval → compliance → pre-PO / PO → post-PO**. The repository is a **monorepo**:
+DealPulse is an enterprise **sales workflow** product for NPST: **lead → qualification → opportunity → RFP → assignment → approval → compliance → pre-PO / PO → post-PO**. The repository is a **monorepo**:
 
 | Area | Path | Role |
 |------|------|------|
@@ -20,7 +20,7 @@ flowchart TB
   subgraph client [Browser]
     UI[React SPA :5173]
   end
-  subgraph dealplus [DealPulse Backend]
+  subgraph dealpulse [DealPulse Backend]
     GW[API Gateway :3000]
     LS[Lead :3002]
     OS[Opportunity :3003]

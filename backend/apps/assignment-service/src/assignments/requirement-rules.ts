@@ -14,6 +14,19 @@ export type RequirementInput = {
   details?: string | null;
   productTsp?: string | null;
   products?: string[] | null;
+  /** rfp-service requirement uuid (idempotent intake when present). */
+  rfpRequirementId?: string | null;
+  rfpId?: string | null;
+  clauseRef?: string | null;
+  pageNumber?: number | null;
+  evidence?: string | null;
+  extractionMethod?: string | null;
+  textStatus?: string | null;
+  decisionAction?: string | null;
+  decisionAt?: string | null;
+  catalogueProductId?: string | null;
+  catalogueModuleId?: string | null;
+  catalogueModuleName?: string | null;
 };
 
 export type Classification = {

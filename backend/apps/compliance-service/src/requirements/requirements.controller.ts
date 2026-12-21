@@ -17,6 +17,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import { ComplianceRequirement } from '../entities/compliance-requirement.entity';
 import { CreateRequirementDto } from './dto/create-requirement.dto';
 import { UpdateRequirementDto } from './dto/update-requirement.dto';
@@ -29,6 +30,7 @@ export class RequirementsController {
   constructor(private readonly requirementsService: RequirementsService) {}
 
   @Post('frameworks/:frameworkId/requirements')
+  @AllowRoles('admin')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a requirement under a framework' })
   @ApiParam({ name: 'frameworkId', format: 'uuid' })
@@ -63,6 +65,7 @@ export class RequirementsController {
   }
 
   @Patch('requirements/:id')
+  @AllowRoles('admin')
   @ApiOperation({ summary: 'Update a requirement' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: ComplianceRequirement })
@@ -75,6 +78,7 @@ export class RequirementsController {
   }
 
   @Delete('requirements/:id')
+  @AllowRoles('admin')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a requirement when not referenced by matrix lines' })
   @ApiParam({ name: 'id', format: 'uuid' })

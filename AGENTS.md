@@ -1,4 +1,4 @@
-# DealPlus agent instructions
+# DealPulse agent instructions
 
 ## Core Directives
 
@@ -49,7 +49,7 @@
 - Scope 2: assisted data capture, RFP/tender extraction, amendment review, compliance seeding, RFP technical ownership, Teams/email data reuse.
 - Out of Scope 1: PO validation/acceptance/decline, post-PO work, OpenProject integration, TAT escalation, transcript auto-capture, automated bid/no-bid, pricing generation, proposal generation, P&L automation.
 - CXO Special Handling is a linked governance track on an existing opportunity, not a separate pipeline. Release placement and approval policy remain TBD.
-- Closed Won and PO Received are distinct.
+- Closed Won is coupled with PO receipt: closing as Won requires and records the PO date and value; there is no Closed Won without PO.
 - `Total Deal Size First Year = ARR + One Time`; preserve commercial revision history.
 - Products/modules: BBPS, UPI, ODR, CBDC, EFRM, ERP. Dependent selections remain TBD.
 - Reconcile source-defined opportunity stages with current NPST stages, specifically Impact Analysis. Do not silently replace stages.

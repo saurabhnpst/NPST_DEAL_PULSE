@@ -1,4 +1,4 @@
-# DealPlus environment configuration
+# DealPulse environment configuration
 
 ## Active vs inactive services
 
@@ -26,15 +26,14 @@
 
 | Database | Owner | Notes |
 |----------|-------|-------|
-| `lead_db` | Lead Service | Local Docker init creates schema |
+| `lead_db` | Lead Service | Created by `docker/mysql/init-databases.sql` |
 | `opportunity_db` | Opportunity Service | Stub service; DB ready |
 | `approval_db` | Approval Service | Stub |
 | `assignment_db` | Assignment Service | Stub |
 | `compliance_db` | Compliance Service | Stub |
 | `document_db` | Document Service | Sole Document Service database (consolidated 2026-11-25) |
 | `rfp_db` | RFP Service | Enforced in integration tests |
-| `defaultdb` | — | Managed MySQL default (Aiven); not assigned to a service |
-| `iam_db` | Command Module (Postgres) | Not on DealPlus MySQL |
+| `iam_db` | Command Module (Postgres) | Not on DealPulse MySQL |
 
 ## ENV file locations
 
@@ -45,7 +44,7 @@
 | `frontend/.env` | `VITE_*` only — template: `frontend/.env.example` |
 | `auth_gateway/.env` | Command Module (separate repo; do not merge) |
 
-Legacy combined file `backend/.env` may still be used for one-off CLI migrations; prefer per-service files for runtime.
+`backend/.env` is not used; each service and its migrations read `backend/apps/<service>/.env`.
 
 ## Shared infrastructure (root Docker Compose)
 
@@ -69,7 +68,7 @@ Document scanning stack (LocalStack + ClamAV) remains in `backend/docker-compose
    done
    cp frontend/.env.example frontend/.env
    ```
-4. Adjust `DB_*` in service `.env` files (local MySQL or managed host).
+4. Set `DB_PASSWORD` in the service `.env` files. Database is local MySQL 8.4 (`127.0.0.1:3306`, user `dealpulse`, `DB_SSL_MODE=DISABLED`); setup steps: `docs/local-application-startup-guide.md`.
 5. From `backend/`:
    ```bash
    npm run start:gateway
@@ -108,10 +107,19 @@ CORS: `CORS_ORIGINS` on api-gateway (comma-separated).
 
 - Never commit `backend/apps/*/.env`, root `.env`, or `frontend/.env`.
 - Do not put secrets in `VITE_*` variables.
-- JWT variables in old `backend/.env.example` are **not used** by DealPlus services.
+- JWT variables in old `backend/.env.example` are **not used** by DealPulse services.
 
 ## Validation at startup
 
 Each service calls `assertRequiredEnv` in `main.ts` for its required keys (e.g. `DB_*`, gateway `IAM_API_URL`).
 
 Database connectivity is **not** claimed at boot except RFP `/health/ready` when the service is running.
+
+## Signed calls between services
+
+| Key | Where | Meaning |
+|---|---|---|
+| `INTERNAL_AUTH_SECRET` | Gateway and every service; same value | Required, at least 32 characters. Signs who is calling; without it nothing starts |
+| `BIND_HOST` | Every service except the gateway; optional | Address to listen on. Default `127.0.0.1`; use `0.0.0.0` in containers |
+
+Services refuse direct calls. Go through the gateway with a signed-in session. Health checks and API docs stay open.

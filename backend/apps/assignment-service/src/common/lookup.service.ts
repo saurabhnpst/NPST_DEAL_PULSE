@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { OpportunityClient, OpportunitySummary } from '../integrations/opportunity.client';
 import { ServiceUser, UsersClient } from '../integrations/users.client';
+import { assignmentRoleSatisfied } from './dealpulse-role-map';
 
 /**
  * Checks against other services, with clear error messages.
@@ -39,7 +40,8 @@ export class LookupService {
       throw new BadRequestException(`The x-user-id header is required to ${action}`);
     }
     const user = await this.activeUser(actorUserId);
-    if (!user.roles.includes(role)) {
+  /** Pre-Sales/Solution (`presales`) satisfies assignment and handoff manager checks. */
+    if (!assignmentRoleSatisfied(user.roles, role)) {
       throw new ForbiddenException(`${user.name} cannot ${action} (needs role ${role})`);
     }
     return user;

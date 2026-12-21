@@ -14,16 +14,16 @@ DealPulse uses the external **Command Module** (`auth_gateway`), not `apps/auth-
 
 See `docs/command-module-integration.md`.
 
-## DealPlus backend integration
+## DealPulse backend integration
 
 | Component | Status |
 |-----------|--------|
 | API Gateway proxy to `IAM_API_URL` | **IMPLEMENTED** |
 | `libs/command-module-auth` | **IMPLEMENTED** (aligned with auth_shared) |
-| `DealplusAuthModule` on active services | **IMPLEMENTED** |
+| `DealPulseAuthModule` on active services | **IMPLEMENTED** |
 | Enforcement | **PARTIAL** — `REDIS_SERVICE_URL` empty → **PassthroughAuthGuard** (all routes open) |
 | `@RequirePermission` on controllers | **MISSING** (decorator exists, unused) |
-| Permission registration `dealplus` app in IAM | **MISSING** (requires IAM team) |
+| Permission registration `dealpulse` app in IAM | **MISSING** (requires IAM team) |
 | `libs/security` JWT | **PLACEHOLDER** |
 
 ## Lead Service special case
@@ -67,7 +67,7 @@ sequenceDiagram
 | Gap | Priority |
 |-----|----------|
 | `REDIS_SERVICE_URL` not in service env templates by default | P0 |
-| DealPlus permissions not registered in IAM | P0 |
+| DealPulse permissions not registered in IAM | P0 |
 | Frontend still uses VERTICALS for authorization | P1 |
 | Gateway does not validate session before proxy | P1 (optional; NGINX pattern in auth_gateway) |
 | Lead identity header vs session user | P1 |

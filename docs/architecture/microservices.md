@@ -1,4 +1,4 @@
-# DealPlus microservices architecture
+# DealPulse microservices architecture
 
 ## Applications
 1. API Gateway — frontend entry point, routing, rate limiting and request correlation.

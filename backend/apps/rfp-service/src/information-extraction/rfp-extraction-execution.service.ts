@@ -13,10 +13,26 @@ import { PdfTextNotReadyError } from '../common/exceptions/information-extractio
 import { InformationExtractionConfig } from '../config/information-extraction.config';
 import { FieldMappingService } from '../field-mapping/field-mapping.service';
 import { RuleBasedExtractorService } from '../field-mapping/rule-based-extractor.service';
+import { isValidPortalCandidate } from '../field-mapping/rule-field-guards';
+import { LlmFieldExtractorService } from '../field-mapping/llm-field-extractor.service';
+import {
+  PageTextInput,
+  RawExtractedCandidate,
+} from '../field-mapping/extraction-provider.interface';
+import { FieldMapping } from '../field-mapping/lead-fields';
+import { llmErrorCode } from '../llm/llm.errors';
 import { RfpExtractedField } from '../entities/rfp-extracted-field.entity';
 import { RfpInformationExtractionJob } from '../entities/rfp-information-extraction-job.entity';
 import { RfpPdfPageText } from '../entities/rfp-pdf-page-text.entity';
 import { RfpPdfProcessingJob } from '../entities/rfp-pdf-processing-job.entity';
+
+/** How AI took part in a run: used, switched off, or the error code that made it fall back to the rules. */
+export const AI_RUN_STATUS = { USED: 'USED', OFF: 'OFF' } as const;
+
+interface CollectedCandidates {
+  candidates: RawExtractedCandidate[];
+  aiStatus: string;
+}
 
 export interface InformationExtractionQueuePayload {
   extractionJobId: string;
@@ -41,6 +57,7 @@ export class RfpExtractionExecutionService {
     private readonly pageRepo: Repository<RfpPdfPageText>,
     private readonly fieldMappingService: FieldMappingService,
     private readonly ruleBasedExtractor: RuleBasedExtractorService,
+    private readonly llmExtractor: LlmFieldExtractorService,
     configService: ConfigService,
   ) {
     this.config = configService.getOrThrow<InformationExtractionConfig>(
@@ -88,21 +105,18 @@ export class RfpExtractionExecutionService {
       }
 
       const mappings = await this.fieldMappingService.listActiveMappings();
-      const candidates = this.ruleBasedExtractor.extract(
+      const { candidates, aiStatus } = await this.collectCandidates(
+        payload.rfpId,
         pages.map((p) => ({ pageNumber: p.pageNumber, text: p.textContent })),
-        mappings.map((m) => ({ fieldKey: m.fieldKey, patterns: m.patterns })),
+        mappings,
       );
 
       await this.fieldRepo.delete({ extractionJobId: job.id });
 
       let resolvedCount = 0;
       for (const mapping of mappings) {
-        const rawMatch = candidates.find((c) => c.fieldKey === mapping.fieldKey);
-        const match =
-          rawMatch &&
-          (rawMatch.confidence ?? 0) >= this.config.minConfidence
-            ? rawMatch
-            : undefined;
+        // LLM candidates come first; a rule match is used when the LLM gave none (or too weak).
+        const match = this.pickCandidate(candidates, mapping.fieldKey);
         const validation = match
           ? this.fieldMappingService.validateValueForType(
               mapping.dataType,
@@ -141,8 +155,13 @@ export class RfpExtractionExecutionService {
             sourceExcerpt: match?.sourceExcerpt ?? null,
             confidence: match?.confidence ?? null,
             metadataJson: {
-              provider: this.ruleBasedExtractor.providerId,
+              provider:
+                typeof match?.metadata?.provider === 'string'
+                  ? match.metadata.provider
+                  : this.ruleBasedExtractor.providerId,
+              ...(typeof match?.metadata?.model === 'string' ? { model: match.metadata.model } : {}),
               validation: validation.valid ? 'ok' : validation.reason,
+              aiStatus,
             },
           }),
         );
@@ -169,6 +188,48 @@ export class RfpExtractionExecutionService {
           error instanceof Error ? error.message.slice(0, 480) : 'Extraction failed',
       });
       throw error;
+    }
+  }
+
+  /**
+   * LLM first (when configured), regex rules as fallback: rules always
+   * run and fill whatever the LLM did not find; any LLM failure falls back fully.
+   */
+  private pickCandidate(
+    candidates: RawExtractedCandidate[],
+    fieldKey: string,
+  ): RawExtractedCandidate | undefined {
+    const min = this.config.minConfidence;
+    const eligible = candidates.filter(
+      (c) =>
+        c.fieldKey === fieldKey &&
+        (c.confidence ?? 0) >= min &&
+        (fieldKey !== 'portal' || isValidPortalCandidate(c.value, c.sourceExcerpt)),
+    );
+    if (eligible.length === 0) return undefined;
+    const fromRules = (c: RawExtractedCandidate) => (c.metadata?.provider ?? this.ruleBasedExtractor.providerId) === this.ruleBasedExtractor.providerId;
+    return eligible.find((c) => !fromRules(c)) ?? eligible.reduce((best, c) =>
+      (c.confidence ?? 0) > (best.confidence ?? 0) ? c : best,
+    );
+  }
+
+  private async collectCandidates(
+    rfpId: string,
+    pages: PageTextInput[],
+    mappings: FieldMapping[],
+  ): Promise<CollectedCandidates> {
+    const ruleCandidates = this.ruleBasedExtractor.extract(
+      pages,
+      mappings.map((m) => ({ fieldKey: m.fieldKey, patterns: m.patterns })),
+    );
+    if (!this.llmExtractor.isAvailable()) return { candidates: ruleCandidates, aiStatus: AI_RUN_STATUS.OFF };
+    try {
+      const llmCandidates = await this.llmExtractor.extract(rfpId, pages, mappings);
+      return { candidates: [...llmCandidates, ...ruleCandidates], aiStatus: AI_RUN_STATUS.USED };
+    } catch (error) {
+      const code = llmErrorCode(error);
+      this.logger.warn(`LLM field mapping failed (${code}); using rule-based mapping`);
+      return { candidates: ruleCandidates, aiStatus: code };
     }
   }
 }

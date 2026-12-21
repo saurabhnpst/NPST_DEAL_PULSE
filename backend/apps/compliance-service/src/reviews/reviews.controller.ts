@@ -1,3 +1,4 @@
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import {
   Body,
   Controller,
@@ -30,6 +31,7 @@ export class ReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}
 
   @Post()
+  @AllowRoles('presales')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create an SME review record',
@@ -70,6 +72,7 @@ export class ReviewsController {
   }
 
   @Patch(':reviewId')
+  @AllowRoles('presales')
   @ApiOperation({ summary: 'Update review comments (draft only)' })
   @ApiParam({ name: 'assessmentId', format: 'uuid' })
   @ApiParam({ name: 'reviewId', format: 'uuid' })
@@ -84,6 +87,7 @@ export class ReviewsController {
   }
 
   @Post(':reviewId/submit')
+  @AllowRoles('presales')
   @ApiOperation({
     summary: 'Submit review decision',
     description:

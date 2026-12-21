@@ -4,8 +4,7 @@ All backend commands run from **`backend/`**.
 
 ## 1. Prerequisites
 - Node.js **20+** (tested on 22) and npm
-- A MySQL 8 database: the shared **Aiven** instance, or local MySQL via Docker
-- Optional: Docker Desktop (local MySQL / RabbitMQ / Redis)
+- Local MySQL 8.4 (setup: `docs/local-application-startup-guide.md`)
 
 ## 2. First-time setup
 
@@ -18,34 +17,15 @@ npm install
 > Delete `backend/node_modules` and run `npm install` again on your machine.
 
 ### Database connection: `.env`
-The service reads `backend/.env` or, if that's missing, the repo-root `.env`. Don't commit this file.
+The service reads `apps/opportunity-service/.env`. Don't commit this file.
 
-**Option A: Aiven (shared cloud MySQL)**
-```env
-DB_HOST=<aiven-host>
-DB_PORT=<aiven-port>
-DB_USER=<user>
-DB_PASSWORD=<password>
-DB_NAME=opportunity_db
-DB_SSL_MODE=REQUIRED
-# Optional, for full certificate checks: download ca.pem from the Aiven console
-# DB_SSL_CA=./ca.pem
-# DB_SSL_REJECT_UNAUTHORIZED=true
-```
-
-**Option B: local MySQL in Docker**
-```bash
-# The shared docker-compose.yml has no MySQL (the team uses Aiven), so start one directly:
-docker run -d --name opp-mysql -p 3306:3306 \
-  -e MYSQL_ROOT_PASSWORD=local_root_change_me -e MYSQL_DATABASE=opportunity_db \
-  -e MYSQL_USER=dealplus -e MYSQL_PASSWORD=local_change_me mysql:8.4
-```
 ```env
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_USER=dealplus
-DB_PASSWORD=local_change_me
+DB_USER=dealpulse
+DB_PASSWORD=<password>
 DB_NAME=opportunity_db
+DB_SSL_MODE=DISABLED
 ```
 
 ### Create the tables
@@ -125,8 +105,7 @@ node node_modules/typescript/bin/tsc --noEmit -p apps/opportunity-service/tsconf
 |---|---|
 | `'jest' / 'nest' is not recognized` | Reinstall `node_modules` on this OS, or use the `node node_modules/...` commands above |
 | `Port 3005 is already in use` | Stop the other instance or set `OPPORTUNITY_SERVICE_PORT` |
-| Health shows `database: disconnected` | Check `.env` values, network or VPN, and `DB_SSL_MODE=REQUIRED` for Aiven |
-| Warning `DB_SSL_CA is set but the CA file was not found` | Harmless (still encrypted). Download `ca.pem` from Aiven or remove `DB_SSL_CA` |
+| Health shows `database: disconnected` | Check that MySQL is running and the `.env` values |
 | `ER_NO_SUCH_TABLE` | Run `npm run opp:migrate` |
 | 400 `VALIDATION_ERROR` | Read `error.details`: it lists each bad field |
 | 400 "Fill these first" on proceed | `error.details` lists the missing fields for that stage |

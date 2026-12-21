@@ -24,6 +24,7 @@ export default function Pipeline() {
   const [cat, setCat] = useState('All');
   const [mine, setMine] = useState(false);
   const [rfpOnly, setRfpOnly] = useState(false);
+  const [poOnly, setPoOnly] = useState(params.get('po') === '1');
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState('');
 
@@ -38,6 +39,7 @@ export default function Pipeline() {
     if (cat !== 'All' && category(dealValue(o)) !== cat) return false;
     if (mine && o.owner !== user.name && o.presales !== user.name) return false;
     if (rfpOnly && !isTender(o.tender)) return false;
+    if (poOnly && o.poReceived !== 'Yes') return false;
     return true;
   });
   const open = opps.filter((o) => OPEN_STAGES.includes(o.stage));
@@ -78,6 +80,7 @@ export default function Pipeline() {
         </select>
         <select className="in sm" aria-label="Owner" value={mine ? 'me' : 'all'} onChange={(e) => setMine(e.target.value === 'me')}><option value="all">Owner: Anyone</option><option value="me">Me</option></select>
         <label className="row gap8 s14"><input type="checkbox" checked={rfpOnly} onChange={(e) => setRfpOnly(e.target.checked)} style={{ width: 18, height: 18, accentColor: '#214C98' }} /> Only with RFP</label>
+        <label className="row gap8 s14"><input type="checkbox" checked={poOnly} onChange={(e) => setPoOnly(e.target.checked)} style={{ width: 18, height: 18, accentColor: '#214C98' }} /> PO received</label>
       </div>
 
       {view === 'Board' ? (

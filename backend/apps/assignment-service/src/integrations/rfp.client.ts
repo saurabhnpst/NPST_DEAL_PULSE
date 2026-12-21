@@ -1,3 +1,4 @@
+import { RequirementInput } from '../assignments/requirement-rules';
 import { callService } from './http-call';
 
 /**
@@ -10,15 +11,53 @@ import { callService } from './http-call';
  * (POST /assignments/opportunity/:id/requirements), so it isn't blocked by this client.
  */
 
-export type RfpRequirementInput = {
+export type RfpRequirementInput = RequirementInput;
+
+/** Rich payload from RFP Service opportunity requirements API. */
+export type RfpConfirmedRequirementPayload = {
+  id?: string;
+  rfpId?: string;
   requirementRef?: string | null;
+  clauseRef?: string | null;
   title: string;
   details?: string | null;
-  /** The mapped NPST product, if the RFP Service could map it. */
+  pageNumber?: number | null;
+  evidence?: string | null;
+  textStatus?: string | null;
+  extractionMethod?: string | null;
   productTsp?: string | null;
-  /** Set when one requirement maps to several products (goes to review). */
   products?: string[] | null;
+  decision?: {
+    action: string;
+    productId?: string | null;
+    productName?: string | null;
+    moduleId?: string | null;
+    moduleName?: string | null;
+    decidedAt?: string | null;
+  } | null;
 };
+
+export function toAssignmentRequirementInput(row: RfpConfirmedRequirementPayload): RequirementInput {
+  return {
+    requirementRef: row.requirementRef ?? row.clauseRef ?? null,
+    title: row.title,
+    details: row.details ?? row.evidence ?? null,
+    productTsp: row.productTsp ?? null,
+    products: row.products ?? null,
+    rfpRequirementId: row.id ?? null,
+    rfpId: row.rfpId ?? null,
+    clauseRef: row.clauseRef ?? row.requirementRef ?? null,
+    pageNumber: row.pageNumber ?? null,
+    evidence: row.evidence ?? null,
+    extractionMethod: row.extractionMethod ?? null,
+    textStatus: row.textStatus ?? null,
+    decisionAction: row.decision?.action ?? null,
+    decisionAt: row.decision?.decidedAt ?? null,
+    catalogueProductId: row.productTsp ? (row.decision?.productId ?? null) : null,
+    catalogueModuleId: row.productTsp ? (row.decision?.moduleId ?? null) : null,
+    catalogueModuleName: row.productTsp ? (row.decision?.moduleName ?? null) : null,
+  };
+}
 
 export abstract class RfpClient {
   abstract readonly mode: 'mock' | 'real';
@@ -51,11 +90,11 @@ export class HttpRfpClient extends RfpClient {
   }
 
   async getConfirmedRequirements(opportunityId: string): Promise<RfpRequirementInput[]> {
-    const list = await callService<RfpRequirementInput[]>(
+    const list = await callService<RfpConfirmedRequirementPayload[]>(
       'RFP Service',
       this.baseUrl,
       `/api/v1/rfp/opportunities/${encodeURIComponent(opportunityId)}/requirements`,
     );
-    return list ?? [];
+    return (list ?? []).map(toAssignmentRequirementInput);
   }
 }

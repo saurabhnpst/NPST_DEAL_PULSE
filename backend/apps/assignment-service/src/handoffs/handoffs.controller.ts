@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { AllowRoles } from '../../../../libs/common/src/auth/signed-role.guard';
 import { ok } from '../common/api-response';
 import { ActorId, pickActor } from '../common/actor';
 import { SUBJECT } from '../common/statuses';
@@ -43,12 +44,14 @@ export class HandoffsController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Sales requests Pre-Sales support' })
+  @AllowRoles('sales')
+  @ApiOperation({ summary: 'Sales requests support and names the Pre-Sales person' })
   async create(@Body() dto: CreateHandoffDto, @ActorId() actor?: number) {
     return ok(await this.service.create(dto, pickActor(actor, dto.changedByUserId)));
   }
 
   @Patch(':id')
+  @AllowRoles('sales')
   @ApiOperation({ summary: 'Update details / link the opportunity' })
   async update(@Param('id') id: string, @Body() dto: UpdateHandoffDto, @ActorId() actor?: number) {
     return ok(await this.service.update(id, dto, pickActor(actor, dto.changedByUserId)));
@@ -56,7 +59,7 @@ export class HandoffsController {
 
   @Post(':id/accept')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Pre-Sales Manager accepts and names the Solutions owner (synced to the opportunity)' })
+  @ApiOperation({ summary: 'Pre-Sales accepts for the person Sales named (synced to the opportunity)' })
   async accept(@Param('id') id: string, @Body() dto: AcceptHandoffDto, @ActorId() actor?: number) {
     return ok(await this.service.accept(id, dto, pickActor(actor, dto.changedByUserId)));
   }

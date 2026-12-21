@@ -1,6 +1,6 @@
 # Command Module integration (auth_gateway)
 
-DealPlus does **not** implement its own Auth Service. Authentication is provided by the external **Command Module** repository:
+DealPulse does **not** implement its own Auth Service. Authentication is provided by the external **Command Module** repository:
 
 [https://github.com/AdityaSinghNPST/auth_gateway](https://github.com/AdityaSinghNPST/auth_gateway)
 
@@ -14,9 +14,9 @@ DealPlus does **not** implement its own Auth Service. Authentication is provided
 | **Redis** | Session store `sess:{sessionId}` | Shared session records |
 | **Platform gateway** | NGINX port **8080** | Reference edge gateway for HR portal |
 
-Authentication is **cookie + CSRF**, not DealPlus-issued JWTs.
+Authentication is **cookie + CSRF**, not DealPulse-issued JWTs.
 
-### Public auth APIs (proxied by DealPlus API Gateway)
+### Public auth APIs (proxied by DealPulse API Gateway)
 
 | Method | Path | Notes |
 |--------|------|-------|
@@ -31,19 +31,19 @@ Internal validation used by the platform gateway:
 |--------|------|-------|
 | GET | `/internal/session/validate` | Returns `X-User-Id`, `X-Tenant-Id` headers (204) |
 
-Service-to-service registration (future DealPlus permission model):
+Service-to-service registration (future DealPulse permission model):
 
 | Method | Path | Auth |
 |--------|------|------|
 | POST | `/internal/permissions/register` | `Authorization: Bearer <service-secret>` |
 
-## DealPlus integration architecture
+## DealPulse integration architecture
 
 ```
 Browser (Vite :5173)
     │  credentials: include
     ▼
-DealPlus API Gateway (:3000)
+DealPulse API Gateway (:3000)
     ├── /api/auth/*  ──proxy──►  iam-api (IAM_API_URL)
     ├── /api/me/*    ──proxy──►  iam-api
     └── /api/v1/*    ──proxy──►  lead / document / rfp / … services
@@ -69,7 +69,7 @@ cd platform/infra
 docker compose -f docker-compose.platform.yml up -d --build
 ```
 
-Run **iam-api** on a port that does not conflict with DealPlus gateway (**3012** recommended):
+Run **iam-api** on a port that does not conflict with DealPulse gateway (**3012** recommended):
 
 ```bash
 cd platform/apps/iam-api
@@ -83,25 +83,25 @@ IAM_API_URL=http://localhost:3012
 CORS_ORIGINS=http://localhost:5173
 ```
 
-Add DealPlus frontend origin to Command Module `ALLOWED_RETURN_ORIGINS` in auth_gateway root `.env`.
+Add DealPulse frontend origin to Command Module `ALLOWED_RETURN_ORIGINS` in auth_gateway root `.env`.
 
 ### Development users (from auth_gateway README)
 
 | Username | Password |
 |----------|----------|
-| admin | DevPassword123! |
-| manager | DevPassword123! |
-| employee | DevPassword123! |
+| admin | <demo password> |
+| manager | <demo password> |
+| employee | <demo password> |
 
 Keycloak realm: `auth_gateway`, client: `iam-api`.
 
 ## Outstanding items for the IAM team
 
-1. **DealPlus application registration** in iam-api (`/internal/permissions/register`) with product key e.g. `dealplus` and permission keys matching DealPlus verticals/workflows.
-2. **Service credential** for DealPlus (`IAM_INTERNAL_SERVICE_SECRET` / per-service secret) for permission sync and optional internal session introspection.
-3. **REDIS_SERVICE_URL** (read-only) credentials for each DealPlus environment shared securely.
+1. **DealPulse application registration** in iam-api (`/internal/permissions/register`) with product key e.g. `dealpulse` and permission keys matching DealPulse verticals/workflows.
+2. **Service credential** for DealPulse (`IAM_INTERNAL_SERVICE_SECRET` / per-service secret) for permission sync and optional internal session introspection.
+3. **REDIS_SERVICE_URL** (read-only) credentials for each DealPulse environment shared securely.
 4. **CORS / cookie domain** plan for production (shared parent domain vs reverse proxy).
-5. Confirm whether DealPlus should sit behind the **platform NGINX gateway (:8080)** or keep the **Nest API Gateway (:3000)** as the only public edge (current implementation).
+5. Confirm whether DealPulse should sit behind the **platform NGINX gateway (:8080)** or keep the **Nest API Gateway (:3000)** as the only public edge (current implementation).
 6. **User provisioning** in Keycloak for NPST sales verticals (today usernames are generic admin/manager/employee).
 
-DealPlus must **not** duplicate iam-api logic or create `auth-service` endpoints for login.
+DealPulse must **not** duplicate iam-api logic or create `auth-service` endpoints for login.

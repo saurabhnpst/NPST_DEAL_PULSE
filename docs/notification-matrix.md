@@ -1,4 +1,4 @@
-# DealPlus notification matrix
+# DealPulse notification matrix
 
 **Status:** Scope 1 baseline from Notification PRD v1.0. Final gate/state alignment remains TBD.  
 **Channels:** Every row sends Microsoft Teams + email in parallel. Portal queues/entity status remain source of truth. Email has no state-changing action.

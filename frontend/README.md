@@ -21,12 +21,12 @@ npm run preview    # serve the built copy locally
 
 ## Demo logins
 
-Pick the vertical on the sign-in screen — email and password are pre-filled. Password for all: **demo@123**
+Pick the vertical on the sign-in screen — the email is pre-filled. The password is the one you set in `AUTH_LOCAL_USERS` in `backend/apps/auth-service/.env`.
 
 | Vertical | Email | Signs in as | Can do |
 |---|---|---|---|
-| Sales | sales@dealpulse.demo | Priya S., Sales Manager | Create leads (tag contacts and emails) & opportunities, submit leads for approval, approve leads as Sales Manager (either approver's approval is enough), write RFP synopsis, recommend Yes/No to the P&L Head, put deals on hold, define fallback & reopen |
-| P&L Head | plhead@dealpulse.demo | Pushkar B., Sales Head & P&L Head | Approve, send back for more work, or reject leads (with reason + comments); decide Proceed / Reject on deals; define fallback & reopen on-hold deals |
+| Sales | sales@dealpulse.demo | Priya S., Sales Manager | Create leads (tag contacts and emails) & opportunities, submit leads for approval, approve leads as Sales Manager (either approver's approval is enough), write RFP synopsis, recommend Yes/No to the P&L Head, put deals on hold, close deals |
+| P&L Head | plhead@dealpulse.demo | Priyansh B., Sales Head & P&L Head | Approve, send back for more work, or reject leads (with reason + comments); decide Proceed / Reject on deals; define fallback & reopen on-hold deals |
 | Solution / Pre-Sales | solution@dealpulse.demo | Vikram N., Pre-Sales Manager | Accept/return synopses (creates the opportunity), approve compliance lines and sign off matrices, create & run PoCs/demos |
 
 The **“Demo · view as”** dropdown in the top bar switches vertical instantly — handy while presenting.
